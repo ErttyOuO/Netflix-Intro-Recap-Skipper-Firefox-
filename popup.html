@@ -98,6 +98,27 @@
           <div class="setting-copy"><span id="autoSkipOutroTitle" class="setting-label">自動跳過已學習片尾</span><span id="autoSkipOutroDesc" class="setting-note">最後 6 分鐘辨識片尾；倒數時移動滑鼠即可取消並繼續觀看</span></div>
           <label class="toggle bahamut-toggle"><input id="autoSkipOutro" type="checkbox"><span class="slider"></span></label>
         </div>
+        <div class="setting-item">
+          <label class="setting-copy" for="outroThreshold">
+            <span class="setting-label" id="thresholdTitle">直接換集門檻（秒）</span>
+            <span class="setting-note" id="thresholdDesc">剩餘時間在此範圍內，倒數 3 秒後直接換集。</span>
+          </label>
+          <input class="seconds" id="outroThreshold" type="number" min="0" max="600" step="1" value="30">
+        </div>
+        <div class="setting-item">
+          <label class="setting-copy" for="outroPreview">
+            <span class="setting-label" id="previewTitle">片尾後先播放（秒）</span>
+            <span class="setting-note" id="previewDesc">超過門檻時，先播放指定秒數，再倒數 3 秒。</span>
+          </label>
+          <input class="seconds" id="outroPreview" type="number" min="0" max="600" step="1" value="10">
+        </div>
+        <div class="setting-item">
+          <label class="setting-copy" for="advanceOnEnd">
+            <span class="setting-label" id="advanceTitle">播完自動換集</span>
+            <span class="setting-note" id="advanceDesc">影片結束時，立即點擊播放器的下一集。</span>
+          </label>
+          <label class="toggle bahamut-toggle"><input id="advanceOnEnd" aria-labelledby="advanceTitle" type="checkbox"><span class="slider"></span></label>
+        </div>
       </section>
 
       <section class="diagnostic" aria-label="Current Bahamut title diagnostics">
@@ -142,7 +163,7 @@
       <div id="bahamutActionStatus" class="action-status" role="status" aria-live="polite"></div>
 
       <section class="bahamut-notice">
-        <p id="noticePrimary">v2.2.13：跳過已學習片尾後，若仍有片尾後內容，「下一集」按鈕會倒數 3 秒；移動或操作影片視窗可取消自動前往。</p>
+        <p id="noticePrimary">秒數可設為 0 到 600。移動滑鼠可取消提前換集。</p>
       </section>
 
       <footer class="language-footer">

@@ -67,7 +67,10 @@
     .join(',');
 
   const QUICK_SETTINGS_HOST_ID = 'netflix-skipper-quick-settings-host';
-  const FLAG_SELECTOR = '[data-uia="control-flag"]';
+  const SUBTITLES = '[data-uia="control-audio-subtitle"],[data-uia="control-audio-subtitles"]';
+  const SPEED = '[data-uia="control-playback-speed"]';
+  const FULLSCREEN = '[data-uia="control-fullscreen-enter"],[data-uia="control-fullscreen-exit"]';
+  const ANCHORS = [SUBTITLES,SPEED,FULLSCREEN].join(',');
   const WATCH_ROOT_SELECTOR = '[data-uia="watch-video"], .watch-video';
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -78,6 +81,7 @@
   let quickSettingsPanelOpen = false;
 
   const recentActions = new Map();
+  let lastNextEpisodeClick = 0;
   const candidateObservers = new Map();
   const sessionStats = {
     skipIntro: 0,
@@ -107,7 +111,8 @@
       return false;
     }
 
-    if (element.closest('[aria-hidden="true"]')) return false;
+    if (element.closest('[aria-hidden="true"], [inert]')) return false;
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     return element.getClientRects().length > 0;
   }
 
@@ -129,12 +134,16 @@
 
   function isOnCooldown(actionKey) {
     const config = ACTIONS[actionKey];
-    const lastClickedAt = recentActions.get(actionKey) || 0;
+    // Episode controls can be recreated long after the original click.
+    if (actionKey !== 'dismissStillWatching' && recentActions.has(actionKey)) return true;
+    const lastClickedAt = actionKey === 'skipNextEpisode' ? lastNextEpisodeClick : recentActions.get(actionKey) || 0;
     return Date.now() - lastClickedAt < config.cooldownMs;
   }
 
   function markClicked(actionKey) {
-    recentActions.set(actionKey, Date.now());
+    const now = Date.now();
+    recentActions.set(actionKey, now);
+    if (actionKey === 'skipNextEpisode') lastNextEpisodeClick = now;
     sessionStats[actionKey] += 1;
   }
 
@@ -185,7 +194,11 @@
         return;
       }
 
-      if (isVisible(element)) {
+      if (identifyAction(element) !== actionKey) {
+        stopCandidateObserver(element);
+        return;
+      }
+      if (isEnabledControl(element) && isVisible(element)) {
         stopCandidateObserver(element);
         tryClickCandidate(element, actionKey);
       }
@@ -220,9 +233,7 @@
     const actionKey = knownActionKey || identifyAction(element);
     if (!actionKey || !settings[actionKey]) return false;
     if (isOnCooldown(actionKey)) return false;
-    if (!isEnabledControl(element)) return false;
-
-    if (!isVisible(element)) {
+    if (!isEnabledControl(element) || !isVisible(element)) {
       watchCandidateUntilVisible(element, actionKey);
       return false;
     }
@@ -285,23 +296,19 @@
         color: var(--nss-text);
       }
 
-      :host([data-placement="fallback"]) {
-        position: fixed;
-        top: 28px;
-        right: 82px;
-      }
+      :host { flex: none; align-self: center; }
 
       *, *::before, *::after { box-sizing: border-box; }
 
       button, input { font: inherit; }
 
       .launcher {
-        width: 44px;
-        height: 44px;
+        width: 100%;
+        height: 100%;
         padding: 0;
         border: 0;
         border-radius: 50%;
-        background: rgba(0, 0, 0, 0.42);
+        background: transparent;
         color: #fff;
         display: inline-flex;
         align-items: center;
@@ -314,7 +321,7 @@
       .launcher:hover,
       .launcher:focus-visible,
       .launcher[aria-expanded="true"] {
-        background: rgba(0, 0, 0, 0.72);
+        background: transparent;
         transform: scale(1.06);
       }
 
@@ -323,8 +330,8 @@
       }
 
       .launcher svg {
-        width: 25px;
-        height: 25px;
+        width: var(--gear-size);
+        height: var(--gear-size);
         display: block;
         fill: none;
         stroke: currentColor;
@@ -335,8 +342,11 @@
 
       .panel {
         position: absolute;
-        top: calc(100% + 10px);
-        right: 0;
+        bottom: calc(100% + 10px);
+        left: var(--panel-left, 0);
+        max-height: var(--panel-height, 70vh);
+        overflow: auto;
+        overscroll-behavior: contain;
         width: min(330px, calc(100vw - 32px));
         padding: 12px;
         border: 1px solid var(--nss-border);
@@ -349,19 +359,9 @@
         opacity: 0;
         visibility: hidden;
         transform: translateY(-6px) scale(0.985);
-        transform-origin: top right;
+        transform-origin: bottom center;
         pointer-events: none;
         transition: opacity 130ms ease, transform 130ms ease, visibility 130ms ease;
-      }
-
-      :host([data-placement="fallback"]) .panel {
-        top: calc(100% + 8px);
-      }
-
-      :host([data-panel-direction="above"]) .panel {
-        top: auto;
-        bottom: calc(100% + 10px);
-        transform-origin: bottom right;
       }
 
       .panel.open {
@@ -518,11 +518,6 @@
       }
 
       @media (max-width: 560px) {
-        :host([data-placement="fallback"]) {
-          top: 18px;
-          right: 62px;
-        }
-
         .panel {
           width: min(300px, calc(100vw - 24px));
         }
@@ -550,7 +545,7 @@
     const host = document.createElement('span');
     host.id = QUICK_SETTINGS_HOST_ID;
     host.setAttribute('data-netflix-skipper-ui', 'true');
-    host.setAttribute('data-placement', 'fallback');
+    host.setAttribute('data-placement', 'bottom-controls');
 
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -710,6 +705,7 @@
     const panel = quickSettingsShadow.querySelector('.panel');
     const launcher = quickSettingsShadow.querySelector('.launcher');
 
+    if (quickSettingsPanelOpen) positionPanel();
     panel?.classList.toggle('open', quickSettingsPanelOpen);
     launcher?.setAttribute('aria-expanded', String(quickSettingsPanelOpen));
   }
@@ -727,85 +723,86 @@
 
   function removeQuickSettings() {
     setQuickSettingsOpen(false);
+    controlResize.disconnect();
     quickSettingsHost?.remove();
     quickSettingsHost = null;
     quickSettingsShadow = null;
   }
 
-  function placeQuickSettingsNearFlag(flagControl) {
-    if (!(flagControl instanceof Element) || !flagControl.isConnected) return false;
-    const parent = flagControl.parentElement;
-    if (!parent) return false;
-
-    const host = createQuickSettingsHost();
-    host.setAttribute('data-placement', 'native-anchor');
-    const flagRect = flagControl.getBoundingClientRect();
-    host.setAttribute(
-      'data-panel-direction',
-      flagRect.top > window.innerHeight / 2 ? 'above' : 'below'
-    );
-
-    if (host.parentElement !== parent || host.nextElementSibling !== flagControl) {
-      flagControl.insertAdjacentElement('beforebegin', host);
-    }
-
-    return true;
+  const controlResize = new ResizeObserver(schedulePlacement);
+  let placementFrame = 0;
+  function schedulePlacement() {
+    if (placementFrame) return;
+    placementFrame = requestAnimationFrame(() => {
+      placementFrame = 0;
+      ensureQuickSettingsMounted();
+    });
   }
 
-  function placeQuickSettingsFallback(watchRoot) {
-    if (!(watchRoot instanceof Element) || !watchRoot.isConnected) return false;
-
-    const host = createQuickSettingsHost();
-    host.setAttribute('data-placement', 'fallback');
-    host.setAttribute('data-panel-direction', 'below');
-
-    if (host.parentElement !== watchRoot) {
-      watchRoot.appendChild(host);
-    }
-
-    return true;
+  function positionPanel() {
+    const rect = quickSettingsHost.getBoundingClientRect();
+    const panel = quickSettingsShadow.querySelector('.panel');
+    const width = panel.offsetWidth;
+    const left = Math.max(12, Math.min(innerWidth - width - 12, rect.left + (rect.width - width) / 2));
+    quickSettingsHost.style.setProperty('--panel-left', (left - rect.left) + 'px');
+    quickSettingsHost.style.setProperty('--panel-height', Math.max(0,rect.top - 22) + 'px');
   }
 
   function ensureQuickSettingsMounted() {
-    if (!settingsLoaded || !isWatchPage()) {
-      removeQuickSettings();
-      return false;
+    if (!settingsLoaded || !isWatchPage()) return removeQuickSettings();
+    const root = document.querySelector(WATCH_ROOT_SELECTOR);
+    const anchor = root?.querySelector(SUBTITLES) || root?.querySelector(SPEED) || root?.querySelector(FULLSCREEN);
+    if (!anchor) return removeQuickSettings();
+    const control = anchor.closest('button,[role="button"]') || anchor;
+    let slot = control;
+    // Keep tooltip wrappers intact. Only insert at the level shared by other buttons.
+    for (let parent = control.parentElement; parent && parent !== root; parent = parent.parentElement) {
+      const peers = parent.querySelectorAll('button,[role="button"]');
+      if ([...peers].some(el => !slot.contains(el) && !el.contains(slot))) break;
+      if (parent.offsetWidth > control.offsetWidth * 2.5) break;
+      slot = parent;
     }
-
-    const flagControl = document.querySelector(FLAG_SELECTOR);
-    if (flagControl && placeQuickSettingsNearFlag(flagControl)) {
-      return true;
+    const host = createQuickSettingsHost();
+    const icon = control.querySelector('svg') || control;
+    const height = Math.max(32, Math.min(100,control.offsetHeight || 40));
+    const width = Math.max(32, Math.min(120,slot.offsetWidth || height));
+    const glyph = Math.min(height,width,icon.clientWidth || height * .9);
+    const style = host.style;
+    style.width = width + 'px';
+    style.height = height + 'px';
+    style.setProperty('--gear-size', glyph + 'px');
+    style.marginInlineStart = getComputedStyle(slot).marginInlineStart;
+    style.marginInlineEnd = getComputedStyle(slot).marginInlineEnd;
+    if (slot.nextElementSibling !== host) {
+      style.left = style.top = '0px';
+      slot.after(host);
+      controlResize.disconnect();
+      for (const item of [slot,slot.parentElement,icon]) controlResize.observe(item);
     }
-
-    const watchRoot = document.querySelector(WATCH_ROOT_SELECTOR);
-    return placeQuickSettingsFallback(watchRoot);
+    // Match the physical gap between native glyphs, even with asymmetric padding.
+    const ref = icon.getBoundingClientRect();
+    const box = host.getBoundingClientRect();
+    const x = ref.left + ref.width / 2;
+    const y = ref.top + ref.height / 2;
+    const dir = getComputedStyle(slot.parentElement).direction === 'rtl' ? -1 : 1;
+    let span = Infinity;
+    for (const peer of root.querySelectorAll('button svg,[role="button"] svg')) {
+      const r = peer.getBoundingClientRect();
+      const delta = dir * (r.left + r.width / 2 - x);
+      if (r.width >= glyph * .55 && Math.abs(r.top + r.height / 2 - y) < glyph * .4 && delta > glyph)
+        span = Math.min(span,delta);
+    }
+    const dx = x + dir * span / 2 - box.left - box.width / 2;
+    const dy = y - box.top - box.height / 2;
+    if (span >= glyph * 2 && Math.abs(dx) <= width && Math.abs(dx) > .25)
+      style.left = ((parseFloat(style.left)||0) + dx) + 'px';
+    if (Math.abs(dy) < height / 2 && Math.abs(dy) > .25)
+      style.top = ((parseFloat(style.top)||0) + dy) + 'px';
+    if (quickSettingsPanelOpen) positionPanel();
   }
 
-  function inspectAddedTreeForQuickSettings(rootElement) {
-    if (!(rootElement instanceof Element) || !isWatchPage()) return;
-
-    let flagControl = null;
-    if (rootElement.matches(FLAG_SELECTOR)) {
-      flagControl = rootElement;
-    } else {
-      flagControl = rootElement.querySelector(FLAG_SELECTOR);
-    }
-
-    if (flagControl) {
-      placeQuickSettingsNearFlag(flagControl);
-      return;
-    }
-
-    if (!quickSettingsHost?.isConnected) {
-      let watchRoot = null;
-      if (rootElement.matches(WATCH_ROOT_SELECTOR)) {
-        watchRoot = rootElement;
-      } else {
-        watchRoot = rootElement.querySelector(WATCH_ROOT_SELECTOR);
-      }
-
-      if (watchRoot) placeQuickSettingsFallback(watchRoot);
-    }
+  function inspectAddedTreeForQuickSettings(node) {
+    if (node.matches(ANCHORS) || node.querySelector(ANCHORS)) schedulePlacement();
   }
 
   function handleNavigationChange() {
@@ -813,6 +810,7 @@
     if (currentPathname === lastPathname) return;
 
     lastPathname = currentPathname;
+    for (const element of candidateObservers.keys()) stopCandidateObserver(element);
     recentActions.clear();
     setQuickSettingsOpen(false);
 
@@ -825,9 +823,6 @@
       });
     } else {
       removeQuickSettings();
-      for (const element of Array.from(candidateObservers.keys())) {
-        stopCandidateObserver(element);
-      }
     }
   }
 
@@ -841,6 +836,9 @@
       if (mutation.type !== 'childList') continue;
 
       if (quickSettingsHost && mutation.removedNodes.length > 0) {
+        for (const node of mutation.removedNodes) {
+          if (node instanceof Element && (node.matches(ANCHORS) || node.querySelector(ANCHORS))) schedulePlacement();
+        }
         for (const removedNode of mutation.removedNodes) {
           if (
             removedNode === quickSettingsHost ||
@@ -862,9 +860,8 @@
     }
 
     if (quickSettingsWasRemoved && !quickSettingsHost?.isConnected) {
-      quickSettingsHost = null;
-      quickSettingsShadow = null;
-      quickSettingsPanelOpen = false;
+      removeQuickSettings();
+      schedulePlacement();
     }
   }
 
@@ -907,16 +904,16 @@
   extensionApi.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
 
-    for (const key of Object.keys(DEFAULT_SETTINGS)) {
-      if (changes[key]) {
-        settings[key] = changes[key].newValue ?? DEFAULT_SETTINGS[key];
-      }
+    const changed = Object.keys(DEFAULT_SETTINGS).filter(key => changes[key]);
+    if (!changed.length) return;
+    for (const key of changed) {
+      settings[key] = changes[key].newValue ?? DEFAULT_SETTINGS[key];
     }
 
     syncQuickSettingsControls();
 
     // If a feature is enabled while its control is already visible, react once.
-    scanExistingControls();
+    if (changed.some(key => ACTIONS[key] && settings[key])) scanExistingControls();
   });
 
   extensionApi.runtime.onMessage.addListener((request, _sender, sendResponse) => {
@@ -952,6 +949,7 @@
     subtree: true
   });
 
+  window.addEventListener('resize', schedulePlacement, { passive: true });
   window.addEventListener('popstate', handleNavigationChange, { passive: true });
   window.addEventListener('pageshow', handleNavigationChange, { passive: true });
   document.addEventListener('fullscreenchange', () => {

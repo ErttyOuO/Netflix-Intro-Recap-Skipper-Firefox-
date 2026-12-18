@@ -57,13 +57,11 @@ Both Popup and Player Quick Settings MUST use these same keys. Do not create dup
 Priority:
 
 ```text
-[1] [data-uia="control-flag"] parent
-        ↓ unavailable
-[2] [data-uia="watch-video"] / .watch-video fallback
+[1] Native subtitle control
+[2] Playback speed or fullscreen control
 ```
 
-- Native anchor: insert the single `#netflix-skipper-quick-settings-host` immediately before the flag control.
-- Fallback: append the same host to the Netflix watch root and use viewport-fixed top-right placement.
+- Place the single settings host after the native control slot. Wait for the row if hidden.
 - The settings panel must remain inside the host Shadow DOM.
 - Never create a second host for fullscreen or after SPA navigation.
 

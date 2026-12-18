@@ -3,13 +3,13 @@
 
 # Netflix + 動畫瘋自動播放助手
 
-**Firefox WebExtension｜v2.2.13｜Manifest V2**
+**Firefox WebExtension｜v2.2.17｜Manifest V2**
 
 同一套擴充功能，同時支援 **Netflix** 與 **巴哈姆特動畫瘋**。  
 Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片尾學習、視覺辨識、自動跳過，以及學習資料備份管理。
 
 [![Firefox Add-ons](https://img.shields.io/amo/v/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE?label=Firefox%20Add-ons)](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/)
-[![Version](https://img.shields.io/badge/version-2.2.13-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.17-blue)](CHANGELOG.md)
 [![Manifest](https://img.shields.io/badge/Firefox-Manifest%20V2-orange)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](BAHAMUT-LICENSE.txt)
 
@@ -98,12 +98,11 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 
 ### 4. 片尾後的下一集流程
 
-片尾辨識後，系統會依照學習片尾結束點與影片總長度的差距決定動作：
+在動畫瘋設定中可調整兩個秒數，範圍都是 0 到 600 秒。擴充功能依學習的片尾終點計算剩餘時間，無法從畫面區分預告與彩蛋。
 
-- **片尾後還有 10 秒以上內容：** 先跳過已學習片尾，保留後續預告或彩蛋，並顯示播放器內的「下一集」按鈕及 3 秒倒數。
-- **片尾後剩餘時間少於 10 秒：** 進入 3 秒倒數，優先嘗試觸發動畫瘋原生下一集控制項；若找不到可用控制項，才退回影片結尾。
-- 在播放器內的下一集按鈕倒數期間，於影片畫面範圍內移動滑鼠或按下滑鼠，可取消自動前往下一集。
-- 取消倒數後，按鈕仍可手動點擊。
+- **直接換集門檻**預設 30 秒。片尾後剩餘時間小於或等於門檻時，倒數 3 秒後直接前往下一集。若播放器尚未提供下一集按鈕，會先跳至影片結尾，等按鈕出現再點擊。
+- **片尾後先播放**預設 10 秒。超過門檻時，先倒數 3 秒跳過片尾。跳轉完成後，先播放指定秒數，再倒數 3 秒換集。暫停與緩衝期間不消耗觀看時間。可隨時點擊下一集，或在影片內移動滑鼠取消提前換集。
+- **播完自動換集**預設開啟。即使沒有片尾學習資料，只要影片自然播完且播放器顯示可用的下一集按鈕，就會立即點擊一次。此開關獨立於提前換集倒數。
 
 ---
 
@@ -143,7 +142,7 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 
 | 項目 | 說明 |
 |---|---|
-| 擴充功能版本 | 2.2.13 |
+| 擴充功能版本 | 2.2.17 |
 | 瀏覽器 | Firefox |
 | Manifest | V2 |
 | 最低 Firefox 版本 | 140.0 |
@@ -191,7 +190,7 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：第三方程式與授權資訊。
 - [BAHAMUT-LICENSE.txt](BAHAMUT-LICENSE.txt)：動畫瘋模組授權文字。
 
-目前版本為 **v2.2.13**。本版修正版本識別號；動畫瘋片尾 3 秒下一集倒數及互動取消行為沿用 v2.2.12，沒有額外改變執行邏輯或學習資料格式。完整歷史請見 [CHANGELOG.md](CHANGELOG.md)。
+目前版本為 **v2.2.17**。Netflix 快捷設定齒輪已移至播放器下方的字幕按鈕旁，點擊向上展開。單獨安裝即可使用，也能與雙語字幕外掛並用。動畫瘋自動跳過片頭或片尾後，可在 3 秒內點擊右下角「跳回去」，回到跳轉前的位置。詳見 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

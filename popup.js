@@ -1,4 +1,4 @@
-// Unified Netflix + Bahamut popup controller - v2.2.13
+// Unified Netflix + Bahamut popup controller - v2.2.17
 
 const extensionApi = globalThis.browser || globalThis.chrome;
 if (!extensionApi) throw new Error("WebExtension API unavailable");
@@ -17,6 +17,9 @@ const BAHAMUT_DEFAULTS = Object.freeze({
   autoSkipIntro: true,
   outroLearning: true,
   autoSkipOutro: true,
+  outroThreshold: 30,
+  outroPreview: 10,
+  advanceOnEnd: true,
   language: "zh-TW"
 });
 
@@ -34,7 +37,7 @@ const BAHAMUT_TEXT = Object.freeze({
       outroLearningTitle: "片尾快轉學習",
       outroLearningDesc: "影片最後 6 分鐘的人工快轉可記錄為片尾",
       autoSkipOutroTitle: "自動跳過已學習片尾",
-      autoSkipOutroDesc: "最後 6 分鐘辨識片尾；倒數時移動滑鼠即可取消並繼續觀看",
+      autoSkipOutroDesc: "最後 6 分鐘辨識片尾。倒數時在影片內移動滑鼠即可取消，仍可手動前往下一集。",
       diagTitle: "目前作品",
       work: "作品",
       workId: "作品 ID",
@@ -51,7 +54,14 @@ const BAHAMUT_TEXT = Object.freeze({
       testFrame: "測試純影片影格",
       scan: "重新掃描頁面",
       clear: "刪除目前作品的片頭／片尾學習資料",
-      noticePrimary: "v2.2.13：跳過已學習片尾後，若仍有片尾後內容，「下一集」按鈕會倒數 3 秒；移動或操作影片視窗可取消自動前往。",
+      thresholdTitle: "直接換集門檻（秒）",
+      thresholdDesc: "剩餘時間不超過門檻時，倒數 3 秒直接換集。",
+      previewTitle: "片尾後先播放（秒）",
+      previewDesc: "超過門檻時，先播放指定秒數，再倒數 3 秒。",
+      advanceTitle: "播完自動換集",
+      advanceDesc: "影片結束後，下一集按鈕一出現就點擊。",
+      noticePrimary: "秒數可設為 0 到 600。移動滑鼠可取消提前換集。",
+      saveSecondsError: "秒數儲存失敗，請重試。",
       noticePrivacy: "影片影格與學習資料只儲存在本機，不會上傳到外部服務。",
       notRead: "尚未讀取",
       notDetected: "未辨識",
@@ -149,7 +159,14 @@ const BAHAMUT_TEXT = Object.freeze({
       testFrame: "测试纯影片影格",
       scan: "重新扫描页面",
       clear: "删除目前作品的片头／片尾学习资料",
-      noticePrimary: "v2.2.13：跳过已学习片尾后，如果仍有片尾后内容，“下一集”按钮会倒数 3 秒；移动或操作影片视窗可取消自动前往。",
+      thresholdTitle: "直接换集门槛（秒）",
+      thresholdDesc: "剩余时间不超过门槛时，倒数 3 秒直接换集。",
+      previewTitle: "片尾后先播放（秒）",
+      previewDesc: "超过门槛时，先播放指定秒数，再倒数 3 秒。",
+      advanceTitle: "播完自动换集",
+      advanceDesc: "影片结束后，下一集按钮一出现就点击。",
+      noticePrimary: "秒数可设为 0 到 600。移动鼠标可取消提前换集。",
+      saveSecondsError: "秒数保存失败，请重试。",
       noticePrivacy: "影片影格与学习资料只储存在本机，不会上传到外部服务。",
       notRead: "尚未读取",
       notDetected: "未辨识",
@@ -247,7 +264,14 @@ const BAHAMUT_TEXT = Object.freeze({
       testFrame: "Test pure video frame",
       scan: "Rescan page",
       clear: "Delete opening/ending data for this title",
-      noticePrimary: "v2.2.13: after a learned ending is skipped, the in-player Next episode button counts down for 3 seconds; moving or interacting in the video cancels auto-advance.",
+      thresholdTitle: "Skip remaining content (s)",
+      thresholdDesc: "If this much or less remains, go to the next episode after 3 seconds.",
+      previewTitle: "Play after credits (s)",
+      previewDesc: "For longer scenes, play this many seconds before the 3-second countdown.",
+      advanceTitle: "Advance at video end",
+      advanceDesc: "Click Next episode as soon as it appears after playback ends.",
+      noticePrimary: "Choose 0 to 600 seconds. Move the pointer over the video to cancel early advancement.",
+      saveSecondsError: "Could not save seconds. Try again.",
       noticePrivacy: "Video frames and learning data stay on this device and are never uploaded to an external service.",
       notRead: "Not loaded",
       notDetected: "Not detected",
@@ -319,7 +343,7 @@ const BAHAMUT_TEXT = Object.freeze({
 
 const $ = (id) => document.getElementById(id);
 const NETFLIX_KEYS = Object.keys(NETFLIX_DEFAULTS);
-const BAHAMUT_KEYS = ["autoAgree", "introLearning", "autoSkipIntro", "outroLearning", "autoSkipOutro"];
+const BAHAMUT_KEYS = ["autoAgree", "introLearning", "autoSkipIntro", "outroLearning", "autoSkipOutro", "advanceOnEnd"];
 
 let currentPlatform = "netflix";
 let currentBahamutLanguage = "zh-TW";
@@ -521,6 +545,12 @@ function applyBahamutLanguage(lang) {
     profileManagerTitle: "profileManagerTitle",
     introGroupTitle: "introGroup",
     outroGroupTitle: "outroGroup",
+    thresholdTitle: "thresholdTitle",
+    thresholdDesc: "thresholdDesc",
+    previewTitle: "previewTitle",
+    previewDesc: "previewDesc",
+    advanceTitle: "advanceTitle",
+    advanceDesc: "advanceDesc",
     noticePrimary: "noticePrimary",
     noticePrivacy: "noticePrivacy",
     languageLabel: "language"
@@ -539,6 +569,11 @@ async function loadBahamutSettings() {
   try {
     const values = await extensionApi.storage.local.get(BAHAMUT_DEFAULTS);
     applyBahamutLanguage(values.language);
+    $("advanceOnEnd").checked = values.advanceOnEnd !== false;
+    for (const key of ["outroThreshold", "outroPreview"]) {
+      const seconds = values[key];
+      $(key).value = Number.isInteger(seconds) && seconds >= 0 && seconds <= 600 ? seconds : BAHAMUT_DEFAULTS[key];
+    }
     $("autoAgree").checked = values.autoAgree !== false;
     $("introLearning").checked = values.introLearning !== false;
     $("autoSkipIntro").checked = values.autoSkipIntro !== false;
@@ -551,11 +586,32 @@ async function loadBahamutSettings() {
     $("autoSkipIntro").checked = true;
     $("outroLearning").checked = true;
     $("autoSkipOutro").checked = true;
+    $("advanceOnEnd").checked = true;
     setBahamutActionStatus(getBahamutText("loadFail"));
   }
 }
 
 function bindBahamutSettings() {
+  for (const key of ["outroThreshold", "outroPreview"]) {
+    const input = $(key);
+    let saved = input.value;
+    input.addEventListener("input", async () => {
+      if (!input.validity.valid || !Number.isInteger(input.valueAsNumber)) return;
+      const value = input.value;
+      try {
+        await extensionApi.storage.local.set({ [key]: Number(value) });
+        saved = value;
+        flashSaved(input.closest(".setting-item"), "bahamut-saved");
+      } catch {
+        input.value = saved;
+        setBahamutActionStatus(getBahamutText("saveSecondsError"));
+      }
+    });
+    input.addEventListener("change", () => {
+      if (!input.validity.valid || input.value === "") input.value = saved;
+    });
+  }
+
   for (const key of BAHAMUT_KEYS) {
     const checkbox = $(key);
     checkbox.addEventListener("change", async () => {
@@ -1104,9 +1160,9 @@ async function init() {
   renderVersion();
   bindPlatformTabs();
   bindNetflixSettings();
-  bindBahamutSettings();
 
   await Promise.all([loadNetflixSettings(), loadBahamutSettings()]);
+  bindBahamutSettings();
 
   try {
     activeTab = await getActiveTab();

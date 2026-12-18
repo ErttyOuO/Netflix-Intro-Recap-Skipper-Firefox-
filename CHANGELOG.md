@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.2.17 - 2026-12-18
+
+- Move Netflix quick settings to the bottom controls beside subtitles. Open the panel above the gear and adapt to player resizing and control remounts.
+
+## 2.2.16 - 2026-12-17
+
+- Show a three-second undo button after an automatic opening or ending seek on Bahamut. Undo restores the previous playback position, cancels pending advancement and prevents another skip of the same segment.
+
+## 2.2.15 - 2026-12-17
+
+- Add configurable remaining-time and post-credit playback durations for Bahamut, plus independent automatic advancement at playback end.
+- Cancel stale countdowns after seeking, prevent repeat ending matches after saving, and guard Netflix episode actions against repeated control creation.
+
+- Stop automatic intro matching for the current Bahamut episode when the viewer saves an intro they already skipped. Preserve playback progress while learning the selected segment.
+- Discard learning prompts from an earlier seek after the viewer seeks again or switches episodes, and clear accumulated match votes at each seek.
+
+## 2.2.14 - 2026-12-12
+
+- Ignore stale skip decisions after seeking or switching episodes on Bahamut. Improve narrow popup layout.
+
 ## 2.2.13
 
 ### Release

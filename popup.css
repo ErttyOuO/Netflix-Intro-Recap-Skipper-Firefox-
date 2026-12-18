@@ -330,3 +330,26 @@ button { color: inherit; }
 
 /* v2.2.9 — persistent backup manager launcher. */
 .backup-manager-button { width: 100%; margin-top: 6px; }
+
+/* Keep controls reachable in narrow Firefox panels. */
+button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+@media (max-width: 352px) {
+  html, body { min-width: 0; }
+  .popup-container { padding: 10px; }
+  .setting-copy { min-width: 0; overflow-wrap: anywhere; }
+  .setting-desc { line-height: 1.55; }
+  .platform-tab[aria-selected="true"] { font-weight: 800; }
+}
+
+.seconds {
+  width: 72px;
+  flex: none;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--toggle-off);
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  text-align: right;
+  color-scheme: dark;
+}
+.seconds:focus-visible { outline: 2px solid var(--bahamut-blue); }

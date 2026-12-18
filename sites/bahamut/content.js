@@ -4,14 +4,15 @@
   const extensionApi = globalThis.browser || globalThis.chrome;
   if (!extensionApi) return;
 
-  // v2.2.13: the in-player Next Episode action auto-advances after 3 seconds unless the viewer interacts with the video.
-
   const DEFAULT_SETTINGS = Object.freeze({
     autoAgree: true,
     introLearning: true,
     autoSkipIntro: true,
     outroLearning: true,
     autoSkipOutro: true,
+    outroThreshold: 30,
+    outroPreview: 10,
+    advanceOnEnd: true,
     minLearnSkipSeconds: 20,
     language: "zh-TW"
   });
@@ -49,7 +50,7 @@
       skipLabel: "跳過 {duration}",
       second: "秒",
       minute: "分",
-      autoSkipped: "已自動跳過片頭 · {duration}",
+      autoSkipped: "偵測到片頭，已跳過",
       autoAgreed: "已自動確認分級並開始播放",
       autoSkipMatch: "已辨識到已學習的片頭畫面",
       scanWaiting: "等待已學習片頭出現",
@@ -74,7 +75,8 @@
       savedOutroTitle: "已儲存這部作品的片尾學習資料",
       savedAddedOutroTitle: "已新增這部作品的另一組片尾",
       savedReplacedOutroTitle: "已更新這部作品的片尾資料",
-      autoSkippedOutro: "已自動跳過片尾",
+      autoSkippedOutro: "偵測到片尾，已跳過",
+      undoSkip: "跳回去",
       outroCountdownSkip: "即將跳過片尾",
       outroCountdownNext: "即將到下一集",
       continueOutro: "移動滑鼠取消倒數・繼續看片尾",
@@ -125,7 +127,7 @@
       skipLabel: "跳过 {duration}",
       second: "秒",
       minute: "分",
-      autoSkipped: "已自动跳过片头 · {duration}",
+      autoSkipped: "检测到片头，已跳过",
       autoAgreed: "已自动确认分级并开始播放",
       autoSkipMatch: "已辨识到已学习的片头画面",
       scanWaiting: "等待已学习片头出现",
@@ -150,7 +152,8 @@
       savedOutroTitle: "已储存这部作品的片尾学习资料",
       savedAddedOutroTitle: "已新增这部作品的另一组片尾",
       savedReplacedOutroTitle: "已更新这部作品的片尾资料",
-      autoSkippedOutro: "已自动跳过片尾",
+      autoSkippedOutro: "检测到片尾，已跳过",
+      undoSkip: "跳回去",
       outroCountdownSkip: "即将跳过片尾",
       outroCountdownNext: "即将到下一集",
       continueOutro: "移动鼠标取消倒数・继续观看片尾",
@@ -201,7 +204,7 @@
       skipLabel: "Skip {duration}",
       second: "sec",
       minute: "min",
-      autoSkipped: "Opening auto-skipped · {duration}",
+      autoSkipped: "Opening detected and skipped",
       autoAgreed: "Rating confirmed automatically; playback is starting",
       autoSkipMatch: "Matched a learned opening frame",
       scanWaiting: "Waiting for a learned opening",
@@ -226,7 +229,8 @@
       savedOutroTitle: "Ending learning data saved for this title",
       savedAddedOutroTitle: "Another ending was added for this title",
       savedReplacedOutroTitle: "Ending data updated for this title",
-      autoSkippedOutro: "Ending auto-skipped",
+      autoSkippedOutro: "Ending detected and skipped",
+      undoSkip: "Undo",
       outroCountdownSkip: "Skipping ending soon",
       outroCountdownNext: "Next episode soon",
       continueOutro: "Move mouse to cancel and keep watching",
@@ -268,7 +272,6 @@
   const INTRO_MAX_LEARN_SKIP_SECONDS = 3 * 60;
   const OUTRO_SCAN_LEAD_SECONDS = 6 * 60;
   const OUTRO_SCAN_FALLBACK_START_SECONDS = 18 * 60;
-  const OUTRO_NEAR_END_SECONDS = 10;
   const OUTRO_NEXT_COUNTDOWN_SECONDS = 3;
   const OUTRO_SKIP_COUNTDOWN_SECONDS = 3;
   const OUTRO_MOUSE_CANCEL_ARM_MS = 300;
@@ -309,7 +312,11 @@
   let frameSampleIntervalMs = null;
   let lastButton = null;
   let lastClickAt = 0;
-  let lastUrl = location.href;
+  let lastEpisodeKey = null;
+  let endedEpisodeKey = null;
+  let clickedEpisodeKey = null;
+  let pendingSkip = null;
+  let skipNotice = null;
 
   let activeVideo = null;
   let lastStableTime = null;
@@ -337,11 +344,12 @@
   let introProfilesCache = { workKey: null, entry: null, loadedAt: 0 };
   let outroProfilesCache = { workKey: null, entry: null, loadedAt: 0 };
   let matcherBusy = false;
+  let seekRevision = 0;
   let trainingCaptureBusy = false;
   let trainingCaptureGeneration = 0;
   let matchVotes = new Map();
   let outroMatchVotes = new Map();
-  let autoSkipPerformedEpisodeKey = null;
+  let introHandledEpisodeKey = null;
   let outroActionEpisodeKey = null;
   let outroActionStatus = null;
   let suppressLearningUntil = 0;
@@ -530,6 +538,7 @@
       scanTimer = null;
       clickAgreeIfNeeded();
       bindBestVideo();
+      tryEndedAdvance();
     }, delay);
   }
 
@@ -650,7 +659,7 @@
 
   function helperUiOwnsTarget(target) {
     return Boolean(target && typeof target.closest === "function" && target.closest(
-      ".bahamut-helper-candidate, .bahamut-helper-outro-countdown, .bahamut-helper-next-episode, .bahamut-helper-toast"
+      ".bahamut-helper-candidate, .bahamut-helper-outro-countdown, .bahamut-helper-next-episode, .bahamut-helper-skip-notice, .bahamut-helper-toast"
     ));
   }
 
@@ -859,7 +868,8 @@
 
     const captureToken = ++trainingCaptureGeneration;
     const wasPaused = Boolean(video.paused);
-    const restoreTime = Number(candidate.toTime);
+    const endpoint = Number(candidate.toTime);
+    const restoreTime = Math.max(endpoint, video.currentTime);
     trainingCaptureBusy = true;
     stopFrameSampler();
     suppressLearningUntil = performance.now() + 20000;
@@ -873,7 +883,7 @@
       try { video.pause?.(); } catch (_) {}
       const maxOffset = Math.max(0, Math.min(6, Number(candidate.duration) - 1));
       for (const offset of PROFILE_ANCHOR_OFFSETS_SECONDS) {
-        if (captureToken !== trainingCaptureGeneration) break;
+        if (captureToken !== trainingCaptureGeneration || identifyWork().episodeKey !== candidate.work.episodeKey) break;
         if (offset > maxOffset + 0.001) continue;
         if (offset === 0 && anchors.some((anchor) => anchor.offsetSeconds <= 0.35)) continue;
         const ok = await seekVideoForAnchorCapture(video, Number(candidate.fromTime) + offset, captureToken);
@@ -891,10 +901,14 @@
         }
       }
     } finally {
-      if (captureToken === trainingCaptureGeneration && video && identifyWork().episodeKey === candidate.work.episodeKey) {
-        await seekVideoForAnchorCapture(video, restoreTime, captureToken);
-        captureCandidateEndFrameNow(candidate);
-        if (!wasPaused) {
+      if (captureToken === trainingCaptureGeneration && identifyWork().episodeKey === candidate.work.episodeKey) {
+        if (await seekVideoForAnchorCapture(video, endpoint, captureToken)) {
+          captureCandidateEndFrameNow(candidate);
+        }
+        if (restoreTime > endpoint && identifyWork().episodeKey === candidate.work.episodeKey) {
+          await seekVideoForAnchorCapture(video, restoreTime, captureToken);
+        }
+        if (!wasPaused && captureToken === trainingCaptureGeneration && identifyWork().episodeKey === candidate.work.episodeKey) {
           try { await video.play?.(); } catch (_) {}
         }
       }
@@ -976,6 +990,8 @@
     }
 
     const all = await getProfiles(kind);
+    // A concurrent save or deletion invalidates both this read and the match it would drive.
+    if (cache !== getProfileCache(kind)) return { work, entry: null };
     const entry = all[work.key] || null;
     setProfileCache(kind, { workKey: work.key, entry, loadedAt: Date.now() });
     return { work, entry };
@@ -1028,10 +1044,18 @@
     outroProfilesCache = { workKey: null, entry: null, loadedAt: 0 };
     matchVotes = new Map();
     outroMatchVotes = new Map();
-    autoSkipPerformedEpisodeKey = null;
-    outroActionEpisodeKey = null;
-    outroActionStatus = null;
-    lastAutoSkip = null;
+    const { episodeKey } = identifyWork();
+    if (introHandledEpisodeKey !== episodeKey) introHandledEpisodeKey = null;
+    if (outroActionEpisodeKey !== episodeKey) {
+      outroActionEpisodeKey = null;
+      outroActionStatus = null;
+    }
+    if (clickedEpisodeKey !== episodeKey) clickedEpisodeKey = null;
+    endedEpisodeKey = null;
+    clearSkipNotice();
+    suppressLearningUntil = 0;
+    seekRevision += 1;
+    if (lastAutoSkip?.episodeKey !== episodeKey) lastAutoSkip = null;
     lastMatchProbe = null;
     lastMatchByProfile = new Map();
     lastOutroAction = null;
@@ -1099,17 +1123,30 @@
     return Math.max(1, duration - offset);
   }
 
+  function pendingLearningSeek(kind) {
+    return seekSession?.kind === kind && learningSeekDurationAllowed(kind, seekSession.toTime - seekSession.fromTime);
+  }
+
+  function canAutoMatchIntro(episodeKey, currentTime) {
+    return settings.autoSkipIntro && isIntroWindowAt(currentTime) &&
+      introHandledEpisodeKey !== episodeKey &&
+      !(activeCandidate?.kind === "intro" && activeCandidate.work.episodeKey === episodeKey);
+  }
+
   async function maybeAutoSkipIntro(frame) {
     if (!settings.autoSkipIntro || trainingCaptureBusy || !frame?.fingerprint || !activeVideo || activeVideo.paused) return;
-    if (activeVideo.seeking || matcherBusy) return;
-    if (!isIntroWindowAt(activeVideo.currentTime)) return;
-
+    if (activeVideo.seeking || matcherBusy || pendingLearningSeek("intro")) return;
     const work = identifyWork();
-    if (autoSkipPerformedEpisodeKey === work.episodeKey) return;
+    if (!canAutoMatchIntro(work.episodeKey, activeVideo.currentTime)) return;
 
     matcherBusy = true;
     try {
+      const video = activeVideo;
+      const revision = seekRevision;
       const { entry } = await getCurrentProfileEntry("intro", false);
+      if (revision !== seekRevision || trainingCaptureBusy || !canAutoMatchIntro(work.episodeKey, video.currentTime)) return;
+      if (activeVideo !== video || video.paused || video.seeking ||
+          identifyWork().episodeKey !== work.episodeKey) return;
       const profiles = Array.isArray(entry?.profiles) ? entry.profiles : [];
       if (!profiles.length) return;
 
@@ -1154,7 +1191,7 @@
       }
       if (!(to > from + 1)) return;
 
-      autoSkipPerformedEpisodeKey = work.episodeKey;
+      introHandledEpisodeKey = work.episodeKey;
       suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
       seekSession = null;
       if (seekSettleTimer !== null) {
@@ -1162,6 +1199,7 @@
         seekSettleTimer = null;
       }
 
+      pendingSkip = { kind: "intro", work, from, target: to };
       activeVideo.currentTime = to;
       lastAutoSkip = {
         at: Date.now(), workKey: work.key, episodeKey: work.episodeKey,
@@ -1170,7 +1208,6 @@
         matchLevel: chosen.result.matchLevel, voteScore: chosen.result.voteScore, hitCount: chosen.result.hitCount,
         anchorOffsetSeconds: Number(chosen.result.anchorOffsetSeconds || 0)
       };
-      showToast(t("autoSkipped", { duration: formatDuration(remainingDuration) }));
       updateFrameSamplerState();
     } finally {
       matcherBusy = false;
@@ -1185,6 +1222,68 @@
     const bottom = Math.max(12, window.innerHeight - rect.bottom + 16);
     node.style.right = `${right}px`;
     node.style.bottom = `${bottom}px`;
+  }
+
+  function clearSkipNotice() {
+    pendingSkip = null;
+    if (!skipNotice) return;
+    const { button, events, fadeTimer, removeTimer } = skipNotice;
+    skipNotice = null;
+    clearTimeout(fadeTimer);
+    clearTimeout(removeTimer);
+    events.abort();
+    button.remove();
+  }
+
+  function showSkipNotice({ kind, work, from, target }) {
+    clearSkipNotice();
+    const video = activeVideo;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bahamut-helper-skip-notice";
+    const copy = document.createElement("span");
+    copy.textContent = t(kind === "intro" ? "autoSkipped" : "autoSkippedOutro");
+    const times = document.createElement("small");
+    times.textContent = formatTime(from) + "  →  " + formatTime(target);
+    copy.appendChild(times);
+    const action = document.createElement("span");
+    action.className = "bahamut-helper-undo";
+    action.textContent = "↶  " + t("undoSkip");
+    button.append(copy, action);
+
+    const events = new AbortController();
+    const notice = { button, events };
+    skipNotice = notice;
+    const layout = () => {
+      const mount = getCandidateCardMountPoint();
+      if (button.parentNode !== mount) mount.appendChild(button);
+      positionCardAtVideoBottomRight(button);
+      const rect = video.getBoundingClientRect();
+      const gap = nextEpisodeButton ? nextEpisodeButton.offsetHeight + 38 : 74;
+      button.style.bottom = Math.max(12, window.innerHeight - rect.bottom + gap) + "px";
+      button.style.maxWidth = Math.max(0, rect.width - 32) + "px";
+    };
+    layout();
+    window.addEventListener("resize", layout, { signal: events.signal });
+    window.addEventListener("scroll", layout, { capture: true, signal: events.signal });
+    document.addEventListener("fullscreenchange", layout, { signal: events.signal });
+    button.addEventListener("pointerdown", event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      if (skipNotice !== notice || video !== activeVideo || video.seeking || identifyWork().episodeKey !== work.episodeKey) return;
+      clearSkipNotice();
+      removeNextEpisodeButton();
+      removeOutroCountdown();
+      if (kind === "outro") outroActionStatus = "cancelled";
+      // Keep the episode marked as handled so the same frames cannot trigger a second skip.
+      suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
+      video.currentTime = from;
+      updateFrameSamplerState();
+    });
+    notice.fadeTimer = setTimeout(() => {
+      button.classList.add("is-leaving");
+      notice.removeTimer = setTimeout(clearSkipNotice, 280);
+    }, 3000);
   }
 
   function clearNextEpisodeCountdown() {
@@ -1222,46 +1321,55 @@
     positionCardAtVideoBottomRight(nextEpisodeButton);
   }
 
-  function isUsableNextEpisodeControl(node) {
-    if (!node || node === nextEpisodeButton || node.disabled) return false;
-    if (String(node.getAttribute?.("aria-disabled") || "").toLowerCase() === "true") return false;
-    if (node.hidden) return false;
-    const rects = node.getClientRects?.();
-    return !rects || rects.length > 0;
-  }
-
   function findNativeNextEpisodeControl() {
-    const selectors = [
-      '[data-action="next-episode"]',
-      '[data-action="next"]',
-      '[data-next-episode]',
-      'button[aria-label*="下一集"]',
-      'a[aria-label*="下一集"]',
-      'button[title*="下一集"]',
-      'a[title*="下一集"]'
-    ];
-    for (const selector of selectors) {
-      const node = document.querySelector?.(selector);
-      if (isUsableNextEpisodeControl(node)) return node;
-    }
-
-    const exactLabels = new Set(["下一集", "下集", "下一話", "Next episode", "Next Episode"]);
-    for (const node of document.querySelectorAll?.("button, a[href]") || []) {
-      const label = String(node.textContent || "").replace(/\s+/g, " ").trim();
-      if (exactLabels.has(label) && isUsableNextEpisodeControl(node)) return node;
+    const player = activeVideo.closest(".video-js, #ani_video, .anime-player, .video-player") || activeVideo.parentElement;
+    if (!player) return null;
+    const nextSelector = [
+      '[data-action="next-episode"]', '[data-next-episode]', '.vjs-next-button',
+      '.vjs-next-episode', '.vjs-next-episode-button', '.vjs-next-episode-control'
+    ].join(",");
+    const candidates = player.querySelectorAll([
+      nextSelector, 'button', 'a[href]', '[role="button"]', '[title*="下一集"]', '[aria-label*="下一集"]'
+    ].join(","));
+    for (const node of candidates) {
+      if (node === nextEpisodeButton || node.closest('[aria-hidden="true"], [disabled], [aria-disabled="true"], [inert]')) continue;
+      const labels = [node.title, node.getAttribute("aria-label"), node.textContent];
+      const hasNextLabel = labels.some(label => /^(?:下一集|下集|下一話|next episode)(?:\s*[(（:：].*)?$/i.test(label?.trim()));
+      if (!node.matches(nextSelector) && !hasNextLabel) continue;
+      if (node.getClientRects().length && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return node;
     }
     return null;
   }
 
+  function tryEndedAdvance() {
+    if (!endedEpisodeKey || !activeVideo?.ended || trainingCaptureBusy || clickedEpisodeKey === endedEpisodeKey) return;
+    const work = identifyWork();
+    if (work.episodeKey !== endedEpisodeKey) return;
+    const requested = lastOutroAction?.episodeKey === endedEpisodeKey && lastOutroAction.method === "video-end-fallback";
+    if (settings.advanceOnEnd || requested) advanceToNextEpisode(work, "video-ended");
+  }
+
+  function handleEnded() {
+    if (!activeVideo?.ended || trainingCaptureBusy || lastEpisodeKey !== identifyWork().episodeKey) return;
+    clearSkipNotice();
+    endedEpisodeKey = lastEpisodeKey;
+    removeNextEpisodeButton();
+    removeOutroCountdown();
+    tryEndedAdvance();
+  }
+
   function advanceToNextEpisode(work, reason = "button") {
     if (!activeVideo || identifyWork().episodeKey !== work.episodeKey) return false;
+    if (clickedEpisodeKey === work.episodeKey) return false;
     const nativeControl = findNativeNextEpisodeControl();
+    if (!nativeControl && (activeVideo.ended || reason === "video-ended")) return false;
     const duration = Number(activeVideo.duration);
     const canFallbackToEnd = Number.isFinite(duration) && duration > 0;
     if (!nativeControl && !canFallbackToEnd) return false;
 
     suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
     seekSession = null;
+    outroActionEpisodeKey = work.episodeKey;
     outroActionStatus = "next";
     lastOutroAction = {
       at: Date.now(),
@@ -1271,10 +1379,12 @@
       reason,
       method: nativeControl ? "native-control" : "video-end-fallback"
     };
+    clearSkipNotice();
     removeNextEpisodeButton();
 
     if (nativeControl) {
-      nativeControl.click?.();
+      clickedEpisodeKey = work.episodeKey;
+      nativeControl.click();
       return true;
     }
 
@@ -1300,6 +1410,8 @@
   function startNextEpisodeCountdown(work) {
     if (!nextEpisodeButton || !activeVideo || identifyWork().episodeKey !== work.episodeKey) return;
 
+    const video = activeVideo;
+    const start = video.currentTime;
     let secondsLeft = OUTRO_NEXT_COUNTDOWN_SECONDS;
     const updateButton = () => {
       if (!nextEpisodeButton) return;
@@ -1316,8 +1428,14 @@
         x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
     };
 
-    nextEpisodeButton.innerHTML = `<span>${escapeHtml(t("nextEpisodeButton"))}</span><span class="bahamut-helper-next-countdown" data-countdown aria-hidden="true">${secondsLeft}</span><span aria-hidden="true">▶</span>`;
-    updateButton();
+    const showCountdown = () => {
+      const badge = document.createElement("span");
+      badge.className = "bahamut-helper-next-countdown";
+      badge.dataset.countdown = "";
+      badge.setAttribute("aria-hidden", "true");
+      nextEpisodeButton.insertBefore(badge, nextEpisodeButton.lastElementChild);
+      updateButton();
+    };
 
     const pointerMove = (event) => {
       if (!nextEpisodeButton || nextEpisodeCountdownTimer === null) return;
@@ -1333,15 +1451,35 @@
     document.addEventListener?.("pointermove", pointerMove, true);
     document.addEventListener?.("pointerdown", pointerDown, true);
 
+    let countdownStarted = false;
+    let previousTime = start;
+    let elapsed = 0;
     nextEpisodeCountdownTimer = setInterval(() => {
-      secondsLeft -= 1;
-      if (secondsLeft > 0) {
-        updateButton();
+      if (activeVideo !== video || !settings.autoSkipOutro || identifyWork().episodeKey !== work.episodeKey) {
+        removeNextEpisodeButton();
         return;
       }
-      clearNextEpisodeCountdown();
-      advanceToNextEpisode(work, "post-outro-auto-countdown");
-    }, 1000);
+      if (video.seeking || video.ended) return;
+      const progress = video.currentTime - previousTime;
+      previousTime = video.currentTime;
+      if (video.paused || progress <= 0) return;
+      if (!countdownStarted) {
+        if (video.currentTime - start < settings.outroPreview) return;
+        countdownStarted = true;
+        showCountdown();
+        return;
+      }
+      elapsed += progress / video.playbackRate;
+      const remaining = Math.ceil(OUTRO_NEXT_COUNTDOWN_SECONDS - elapsed);
+      if (remaining <= 0) {
+        if (skipNotice) return;
+        clearNextEpisodeCountdown();
+        advanceToNextEpisode(work, "post-outro-auto-countdown");
+      } else if (secondsLeft !== remaining) {
+        secondsLeft = remaining;
+        updateButton();
+      }
+    }, 150);
   }
 
   function showNextEpisodeButton(work) {
@@ -1439,43 +1577,29 @@
     if (!activeVideo || identifyWork().episodeKey !== work.episodeKey) return;
     suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
     seekSession = null;
-    const duration = Number(activeVideo.duration);
-    if (mode === "next" && advanceToNextEpisode(work, "outro-near-end-countdown")) {
-      lastOutroAction = {
-        ...lastOutroAction,
-        targetTime: target,
-        similarity: Number(profileMatch.similarity.toFixed(4)),
-        profileId: profileMatch.profileId
-      };
-      removeOutroCountdown();
-      updateFrameSamplerState();
+    removeOutroCountdown();
+    if (mode === "next") {
+      advanceToNextEpisode(work, "outro-near-end-countdown");
       return;
     }
-
-    if (mode === "next") {
-      const endTarget = Number.isFinite(duration) && duration > 0 ? Math.max(0, duration - 0.12) : target;
-      activeVideo.currentTime = endTarget;
-      activeVideo.play?.().catch?.(() => {});
-    } else {
-      activeVideo.currentTime = target;
-      activeVideo.play?.().catch?.(() => {});
-      showToast(t("autoSkippedOutro"));
+    if (target <= activeVideo.currentTime) {
+      outroActionStatus = "cancelled";
+      return;
     }
-    outroActionStatus = mode === "next" ? "next" : "skipped";
+    outroActionStatus = "skipped";
     lastOutroAction = {
       at: Date.now(), workKey: work.key, episodeKey: work.episodeKey,
       targetTime: target, mode, similarity: Number(profileMatch.similarity.toFixed(4)),
       profileId: profileMatch.profileId
     };
-    removeOutroCountdown();
-    if (mode === "skip") showNextEpisodeButton(work);
-    else removeNextEpisodeButton();
+    pendingSkip = { kind: "outro", work, from: activeVideo.currentTime, target };
+    activeVideo.currentTime = target;
     updateFrameSamplerState();
   }
 
   function getOutroCountdownPlan(target, duration) {
     const remainingAfterSkip = Number.isFinite(Number(duration)) ? Math.max(0, Number(duration) - Number(target)) : Number.POSITIVE_INFINITY;
-    const nearEnd = remainingAfterSkip < OUTRO_NEAR_END_SECONDS;
+    const nearEnd = remainingAfterSkip <= settings.outroThreshold;
     return {
       remainingAfterSkip,
       nearEnd,
@@ -1506,13 +1630,19 @@
       </div>
       <span class="bahamut-helper-outro-hint">${escapeHtml(t("continueOutro"))}</span>
     `;
-    getCardMountPoint().appendChild(card);
+    getCandidateCardMountPoint().appendChild(card);
     outroCountdownCard = card;
     positionCardAtVideoBottomRight(card);
     requestAnimationFrame(() => card.classList.add("is-visible"));
     armOutroCountdownMouseCancel(work);
 
+    const video = activeVideo;
     outroCountdownTimer = setInterval(() => {
+      if (video !== activeVideo || !settings.autoSkipOutro || identifyWork().episodeKey !== work.episodeKey) {
+        removeOutroCountdown();
+        return;
+      }
+      if (video.paused || video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
       secondsLeft -= 1;
       const node = card.querySelector("[data-countdown]");
       if (node) node.textContent = String(Math.max(0, secondsLeft));
@@ -1526,14 +1656,20 @@
 
   async function maybeAutoSkipOutro(frame) {
     if (!settings.autoSkipOutro || trainingCaptureBusy || !frame?.fingerprint || !activeVideo || activeVideo.paused) return;
-    if (activeVideo.seeking || matcherBusy || !isOutroWindowAt(activeVideo.currentTime, activeVideo)) return;
+    if (activeVideo.seeking || matcherBusy || pendingLearningSeek("outro") || !isOutroWindowAt(activeVideo.currentTime, activeVideo)) return;
 
     const work = identifyWork();
-    if (outroActionEpisodeKey === work.episodeKey) return;
+    if (outroActionEpisodeKey === work.episodeKey || activeCandidate?.kind === "outro") return;
 
     matcherBusy = true;
     try {
+      const video = activeVideo;
+      const revision = seekRevision;
       const { entry } = await getCurrentProfileEntry("outro", false);
+      if (revision !== seekRevision || trainingCaptureBusy || activeCandidate?.kind === "outro" ||
+          outroActionEpisodeKey === work.episodeKey || !isOutroWindowAt(video.currentTime, video)) return;
+      if (!settings.autoSkipOutro || activeVideo !== video || video.paused || video.seeking ||
+          identifyWork().episodeKey !== work.episodeKey) return;
       const profiles = Array.isArray(entry?.profiles) ? entry.profiles : [];
       if (!profiles.length) return;
       const now = performance.now();
@@ -1589,7 +1725,7 @@
     const time = Number(activeVideo.currentTime);
     const introWindow = isIntroWindowAt(time);
     const outroWindow = isOutroWindowAt(time, activeVideo);
-    const introAuto = introWindow && settings.autoSkipIntro && autoSkipPerformedEpisodeKey !== work.episodeKey;
+    const introAuto = canAutoMatchIntro(work.episodeKey, time);
     const outroAuto = outroWindow && settings.autoSkipOutro && outroActionEpisodeKey !== work.episodeKey;
     if (introAuto || outroAuto) return FRAME_SAMPLE_MS;
     const learningOnly = (introWindow && settings.introLearning) ||
@@ -1627,7 +1763,7 @@
     const work = identifyWork();
     const introWindow = isIntroWindowAt(activeVideo.currentTime);
     const outroWindow = isOutroWindowAt(activeVideo.currentTime, activeVideo);
-    const introAuto = introWindow && settings.autoSkipIntro && autoSkipPerformedEpisodeKey !== work.episodeKey;
+    const introAuto = canAutoMatchIntro(work.episodeKey, activeVideo.currentTime);
     const outroAuto = outroWindow && settings.autoSkipOutro && outroActionEpisodeKey !== work.episodeKey;
     const learningActive = (introWindow && settings.introLearning) ||
       (outroWindow && settings.outroLearning && outroActionEpisodeKey !== work.episodeKey);
@@ -1725,7 +1861,9 @@
     if (!learningSeekDurationAllowed(kind, duration)) return;
 
     const work = session.work || identifyWork();
-    if (activeCandidate?.work?.episodeKey === work.episodeKey) return;
+    const video = activeVideo;
+    const revision = seekRevision;
+    if (!video || identifyWork().episodeKey !== work.episodeKey || activeCandidate?.work?.episodeKey === work.episodeKey) return;
 
     const allProfiles = await getProfiles(kind);
     const existingEntry = allProfiles[work.key] || null;
@@ -1770,7 +1908,7 @@
       // v2.2.4 new profiles never include pre-seek history frames.
       fingerprints: frame?.fingerprint ? [frame.fingerprint] : [],
       frameCapability: { ...frameCapability },
-      sourceEpisodeUrl: location.href,
+      sourceEpisodeUrl: work.url,
       createdAt: Date.now(),
       existingProfilesCount: existingProfiles.length,
       bestExistingIndex,
@@ -1778,6 +1916,8 @@
     };
 
     if (await candidateAlreadyHandled(candidate)) return;
+    if (activeVideo !== video || seekRevision !== revision || identifyWork().episodeKey !== work.episodeKey ||
+        !(kind === "intro" ? settings.introLearning : settings.outroLearning)) return;
     showCandidateCard(candidate);
   }
 
@@ -1962,10 +2102,27 @@
   async function saveCandidate(candidate, mode = "add", replaceIndex = 0) {
     if (!candidate?.kind || !candidate?.work) return { ok: false, reason: "INVALID_CANDIDATE" };
 
-    // v2.2.6: do not pretend a single exact frame is a reliable opening/ending profile.
-    // While the user is saving, briefly revisit the first six seconds of the selected
-    // segment and capture several post-start visual anchors, then restore the chosen end.
+    if (identifyWork().episodeKey !== candidate.work.episodeKey) return { ok: false, reason: "EPISODE_CHANGED" };
+    if (candidate.kind === "outro") {
+      removeOutroCountdown();
+      removeNextEpisodeButton();
+      outroActionEpisodeKey = candidate.work.episodeKey;
+      outroActionStatus = "skipped";
+      outroMatchVotes.clear();
+      updateFrameSamplerState();
+    } else {
+      // The user has already skipped this opening to create the candidate.
+      introHandledEpisodeKey = candidate.work.episodeKey;
+      matchVotes.clear();
+      updateFrameSamplerState();
+    }
+
+    // Revisit the start of the segment to capture several visual anchors and then resume playback.
+    const video = activeVideo;
     const learnedAnchors = await collectCandidateLearningAnchors(candidate);
+    if (activeVideo !== video || identifyWork().episodeKey !== candidate.work.episodeKey) {
+      return { ok: false, reason: "EPISODE_CHANGED" };
+    }
     const startFrame = candidate?.startFrame?.fingerprint ? candidate.startFrame : candidate?.frame;
     const informativeAnchors = learnedAnchors.filter((anchor) => isInformativeFingerprint(anchor?.fingerprint));
     if (!startFrame?.fingerprint) return { ok: false, reason: "NO_FRAME" };
@@ -1973,8 +2130,7 @@
       return { ok: false, reason: "INSUFFICIENT_ANCHORS", anchorCount: informativeAnchors.length };
     }
 
-    // The player has been restored to the proposed endpoint by collectCandidateLearningAnchors.
-    // Refresh the end preview once more so storage and the visible timeline agree.
+    // Refresh the end preview if playback is still at the chosen endpoint.
     captureCandidateEndFrameNow(candidate);
 
     const all = await getProfiles(candidate.kind);
@@ -2406,6 +2562,7 @@
         const result = await saveCandidate(candidate, mode, replaceIndex);
         if (result.ok) {
           await recordCandidateHandled(candidate, "completed");
+          if (candidateCard !== card) return;
           card.classList.add("is-saved");
           const titleNode = card.querySelector(card.classList.contains("is-compact-existing") ? ".bahamut-helper-compact-title" : ".bahamut-helper-title");
           if (titleNode) {
@@ -2483,15 +2640,35 @@
   }
 
   function handleSeeking(event) {
+    seekRevision += 1;
+    matchVotes.clear();
+    outroMatchVotes.clear();
+    endedEpisodeKey = null;
+    if (pendingSkip && Math.abs(event.currentTarget.currentTime - pendingSkip.target) <= 0.5) return;
+    clearSkipNotice();
+    if (outroCountdownCard) cancelOutroCountdown(identifyWork(), "seek");
+    if (nextEpisodeButton) removeNextEpisodeButton();
+    if (lastOutroAction?.method === "video-end-fallback" && event.currentTarget.currentTime < event.currentTarget.duration - 0.5) {
+      lastOutroAction = null;
+    }
     beginSeekSession(event.currentTarget);
   }
 
   function handleSeeked(event) {
+    if (pendingSkip) {
+      const skip = pendingSkip;
+      pendingSkip = null;
+      if (skip.work.episodeKey === identifyWork().episodeKey && Math.abs(event.currentTarget.currentTime - skip.target) <= 0.5) {
+        if (skip.kind === "outro" && settings.autoSkipOutro) showNextEpisodeButton(skip.work);
+        showSkipNotice(skip);
+      }
+    }
     updateSeekSession(event.currentTarget);
     updateFrameSamplerState({ sampleNow: true });
   }
 
   function handleLoadedData() {
+    clearSkipNotice();
     lastStableTime = activeVideo?.currentTime ?? null;
     lastFrame = null;
     setFrameCapability("waiting", t("loadedFrame"));
@@ -2508,9 +2685,13 @@
 
   function unbindVideo() {
     if (!activeVideo) return;
+    removeCandidateCard();
     trainingCaptureGeneration += 1;
     trainingCaptureBusy = false;
     suppressLearningUntil = 0;
+    endedEpisodeKey = null;
+    clearSkipNotice();
+    activeVideo.removeEventListener("ended", handleEnded);
     activeVideo.removeEventListener("timeupdate", handleTimeUpdate);
     activeVideo.removeEventListener("seeking", handleSeeking);
     activeVideo.removeEventListener("seeked", handleSeeked);
@@ -2538,6 +2719,7 @@
     activeVideo = video;
     lastStableTime = Number.isFinite(video.currentTime) ? video.currentTime : null;
 
+    video.addEventListener("ended", handleEnded);
     video.addEventListener("timeupdate", handleTimeUpdate);
     video.addEventListener("seeking", handleSeeking);
     video.addEventListener("seeked", handleSeeked);
@@ -2569,41 +2751,50 @@
         if (mutation.type === "childList" && mutation.addedNodes.length > 0) { shouldScan = true; break; }
         if (mutation.type === "attributes") { shouldScan = true; break; }
       }
-      if (shouldScan) scheduleScan();
+      if (shouldScan) {
+        scheduleScan();
+      }
     });
 
     observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "style", "hidden", "disabled", "aria-hidden"]
+      attributeFilter: ["class", "style", "hidden", "disabled", "aria-hidden", "aria-disabled", "title", "aria-label"]
     });
   }
 
   function startFallbackScanner() {
     if (fallbackTimer !== null) return;
     fallbackTimer = setInterval(() => {
-      if (location.href !== lastUrl) {
-        lastUrl = location.href;
+      const { episodeKey } = identifyWork();
+      if (episodeKey !== lastEpisodeKey) {
+        lastEpisodeKey = episodeKey;
         lastButton = null;
         lastClickAt = 0;
         removeCandidateCard();
         removeOutroCountdown();
         seekSession = null;
         lastFrame = null;
-            pendingSeekStartFrame = null;
+        pendingSeekStartFrame = null;
         pendingSeekStartCapturedAt = 0;
         resetMatcherForNavigation();
         updateFrameSamplerState({ sampleNow: true });
       }
+      tryEndedAdvance();
       clickAgreeIfNeeded();
     }, FALLBACK_SCAN_MS);
+  }
+
+  function readSeconds(key, value) {
+    return Number.isInteger(value) && value >= 0 && value <= 600 ? value : DEFAULT_SETTINGS[key];
   }
 
   async function loadSettings() {
     try {
       const stored = await extensionApi.storage.local.get(DEFAULT_SETTINGS);
       settings = { ...DEFAULT_SETTINGS, ...stored };
+      for (const key of ["outroThreshold", "outroPreview"]) settings[key] = readSeconds(key, stored[key]);
       if (!I18N[settings.language]) settings.language = "zh-TW";
     } catch (error) {
       console.warn("[動畫瘋自動播放助手] 無法讀取設定，使用預設值。", error);
@@ -2634,10 +2825,21 @@
         if (!settings.outroLearning && activeCandidate?.kind === "outro") removeCandidateCard();
         updateFrameSamplerState({ sampleNow: settings.outroLearning });
       }
+      for (const key of ["outroThreshold", "outroPreview"]) {
+        if (changes[key]) settings[key] = readSeconds(key, changes[key].newValue);
+      }
+      if (changes.advanceOnEnd) {
+        settings.advanceOnEnd = changes.advanceOnEnd.newValue !== false;
+        tryEndedAdvance();
+      }
       if (changes.autoSkipOutro) {
         settings.autoSkipOutro = changes.autoSkipOutro.newValue !== false;
         outroMatchVotes = new Map();
-        if (!settings.autoSkipOutro) removeOutroCountdown();
+        if (!settings.autoSkipOutro) {
+          const work = identifyWork();
+          if (!cancelOutroCountdown(work, "setting-disabled")) removeOutroCountdown();
+          cancelNextEpisodeCountdown(work, "setting-disabled");
+        }
         updateFrameSamplerState({ sampleNow: settings.autoSkipOutro });
       }
       if (changes.minLearnSkipSeconds) {
@@ -2757,7 +2959,7 @@
       introWindowActive,
       outroWindowActive,
       frameSamplerIntervalMs: frameSampleIntervalMs,
-      autoSkipPerformedThisEpisode: autoSkipPerformedEpisodeKey === work.episodeKey,
+      autoSkipPerformedThisEpisode: lastAutoSkip?.episodeKey === work.episodeKey,
       outroActionThisEpisode: outroActionEpisodeKey === work.episodeKey ? outroActionStatus : null,
       lastAutoSkip,
       lastMatchProbe,
@@ -2769,6 +2971,9 @@
         autoSkipIntro: settings.autoSkipIntro,
         outroLearning: settings.outroLearning,
         autoSkipOutro: settings.autoSkipOutro,
+        outroThreshold: settings.outroThreshold,
+        outroPreview: settings.outroPreview,
+        advanceOnEnd: settings.advanceOnEnd,
         minLearnSkipSeconds: settings.minLearnSkipSeconds,
         language: settings.language
       }
@@ -2850,6 +3055,7 @@
     if (!isTargetPage()) return;
 
     await loadSettings();
+    lastEpisodeKey = identifyWork().episodeKey;
     bindSettingsChanges();
     bindRuntimeMessages();
     document.addEventListener("pointerdown", handlePotentialSeekPointerDown, true);
