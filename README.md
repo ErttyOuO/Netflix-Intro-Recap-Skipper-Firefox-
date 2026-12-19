@@ -3,13 +3,13 @@
 
 # Netflix + 動畫瘋自動播放助手
 
-**Firefox WebExtension｜v2.2.17｜Manifest V2**
+**Firefox WebExtension｜v2.2.18｜Manifest V2**
 
 同一套擴充功能，同時支援 **Netflix** 與 **巴哈姆特動畫瘋**。  
 Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片尾學習、視覺辨識、自動跳過，以及學習資料備份管理。
 
 [![Firefox Add-ons](https://img.shields.io/amo/v/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE?label=Firefox%20Add-ons)](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/)
-[![Version](https://img.shields.io/badge/version-2.2.17-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.18-blue)](CHANGELOG.md)
 [![Manifest](https://img.shields.io/badge/Firefox-Manifest%20V2-orange)](manifest.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](BAHAMUT-LICENSE.txt)
 
@@ -100,9 +100,13 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 
 在動畫瘋設定中可調整兩個秒數，範圍都是 0 到 600 秒。擴充功能依學習的片尾終點計算剩餘時間，無法從畫面區分預告與彩蛋。
 
-- **直接換集門檻**預設 30 秒。片尾後剩餘時間小於或等於門檻時，倒數 3 秒後直接前往下一集。若播放器尚未提供下一集按鈕，會先跳至影片結尾，等按鈕出現再點擊。
-- **片尾後先播放**預設 10 秒。超過門檻時，先倒數 3 秒跳過片尾。跳轉完成後，先播放指定秒數，再倒數 3 秒換集。暫停與緩衝期間不消耗觀看時間。可隨時點擊下一集，或在影片內移動滑鼠取消提前換集。
-- **播完自動換集**預設開啟。即使沒有片尾學習資料，只要影片自然播完且播放器顯示可用的下一集按鈕，就會立即點擊一次。此開關獨立於提前換集倒數。
+- **跳至片末門檻**預設 30 秒。剩餘內容不超過門檻時，倒數 3 秒跳到最後一秒，讓播放器自然結束。
+- **片尾後先播放**預設 10 秒。超過門檻時，先倒數 3 秒跳過片尾。播放指定秒數後再倒數 3 秒跳至片末。暫停與緩衝期間不消耗觀看時間。可點擊「跳至片末」，或在影片內移動滑鼠取消倒數。
+- **播完自動換集**預設開啟。若出現每日問答，等你關閉題目或結果，再點擊片末畫面可用的「下一集」。是否出題由動畫瘋決定。
+
+### 5. 誤判時跳回去
+
+自動跳過後，右下角會顯示單列通知 3 秒。點「跳回去」即可撤銷。片頭撤銷後，本集前 10 分鐘可按「跳過片頭」，從按下當下的位置加上已學習的完整片頭長度。手動跳過後也可撤銷。
 
 ---
 
@@ -142,7 +146,7 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 
 | 項目 | 說明 |
 |---|---|
-| 擴充功能版本 | 2.2.17 |
+| 擴充功能版本 | 2.2.18 |
 | 瀏覽器 | Firefox |
 | Manifest | V2 |
 | 最低 Firefox 版本 | 140.0 |
@@ -190,7 +194,7 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：第三方程式與授權資訊。
 - [BAHAMUT-LICENSE.txt](BAHAMUT-LICENSE.txt)：動畫瘋模組授權文字。
 
-目前版本為 **v2.2.17**。Netflix 快捷設定齒輪已移至播放器下方的字幕按鈕旁，點擊向上展開。單獨安裝即可使用，也能與雙語字幕外掛並用。動畫瘋自動跳過片頭或片尾後，可在 3 秒內點擊右下角「跳回去」，回到跳轉前的位置。詳見 [CHANGELOG.md](CHANGELOG.md)。
+目前版本為 **v2.2.18**。縮小跳過通知，新增誤判後手動跳過片頭，並保留每日問答流程。詳見 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

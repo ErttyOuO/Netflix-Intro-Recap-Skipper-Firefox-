@@ -61,7 +61,8 @@ function setup({ learned = false, waitForStorage } = {}) {
       },
       async set(values) { Object.assign(saved, structuredClone(values)); }
     } } },
-    document, location, video, performance, console, CustomEvent, playedPrompts,
+    document, location, video, performance, console, CustomEvent, playedPrompts, AbortController,
+    window: { innerWidth: 900, innerHeight: 580, addEventListener() {} },
     HTMLMediaElement: { HAVE_CURRENT_DATA: 2 },
     setTimeout: (_callback, delay) => delay,
     clearTimeout() {},
@@ -74,8 +75,8 @@ function setup({ learned = false, waitForStorage } = {}) {
     showCandidateCard = (candidate) => playedPrompts.push(candidate);
     globalThis.testApi = {
       saveCandidate, identifyWork, maybeAutoSkipIntro, resetMatcherForNavigation,
-      desiredFrameSampleInterval, getLearningStatus, handleSeeking, finalizeSeekSession,
-      getOutroCountdownPlan, readSeconds, settings, maybeAutoSkipOutro, handleEnded, tryEndedAdvance,
+      desiredFrameSampleInterval, getLearningStatus, handleSeeking, handleSeeked, finalizeSeekSession,
+      finishPlayback, getOutroCountdownPlan, readSeconds, settings, maybeAutoSkipOutro, handleEnded, tryEndedAdvance,
       trackEpisode() { lastEpisodeKey = identifyWork().episodeKey; },
       setPlaybackCandidate(candidate) { activeCandidate = candidate; },
       setSeekSession(session) { seekSession = session; }
@@ -86,7 +87,7 @@ function setup({ learned = false, waitForStorage } = {}) {
   const api = sandbox.testApi;
   const frame = { fingerprint, mediaTime: 10, previewDataUrl: "data:image/jpeg;base64,AA==", width: 240, height: 135 };
   const candidate = { kind: "intro", work: api.identifyWork(), fromTime: 10, toTime: 100, duration: 90, frame };
-  return { api, video, candidate, frame, location, saved, writes, playedPrompts };
+  return { api, video, candidate, frame, location, saved, writes, playedPrompts, document };
 }
 
 test("saving the first opening keeps playback progress, stops matching, and lets the next episode use the profile", async () => {
@@ -208,27 +209,47 @@ test("saving an ending preserves progress and suppresses a repeat match until th
   assert.equal(api.desiredFrameSampleInterval(), 180);
 });
 
-test("only a visible native control can advance after playback ends, once per episode", () => {
-  const { api, video, location } = setup();
+test("early countdowns finish playback and wait through the quiz and result screen", () => {
+  const { api, video, document, location } = setup();
   let clicks = 0;
   let visible = false;
+  let quiz = false;
   const control = {
-    getClientRects: () => [1],
+    getClientRects: () => [{ left: 0, top: 0, width: 40, height: 40 }],
     closest: () => null,
+    contains: node => node === control,
     checkVisibility: () => visible,
-    getAttribute: () => "Next episode",
-    matches: () => false,
     click() { clicks++; }
   };
-  video.closest = () => ({ querySelectorAll: () => [control] });
+  const player = {
+    querySelectorAll: selector => selector === ".anime-quiz" && quiz ? [control] : [],
+    querySelector: selector => selector === "#nextEpisode.auto-next" ? control : null
+  };
+  video.closest = () => player;
+  document.elementFromPoint = () => control;
   api.trackEpisode();
+  visible = true;
+  for (const reason of ["post-outro-auto-countdown", "outro-near-end-countdown", "post-outro-button"]) {
+    video.currentTime = 1310;
+    api.finishPlayback(api.identifyWork(), reason);
+    assert.equal(video.currentTime, 1439);
+    assert.equal(clicks, 0);
+  }
   video.ended = true;
+  visible = false;
   api.handleEnded();
   assert.equal(clicks, 0);
   visible = true;
+  quiz = true;
+  api.tryEndedAdvance();
+  assert.equal(clicks, 0);
+  quiz = false;
+  document.elementFromPoint = () => null;
+  api.tryEndedAdvance();
+  assert.equal(clicks, 0);
+  document.elementFromPoint = () => control;
   api.tryEndedAdvance();
   api.handleEnded();
-  api.tryEndedAdvance();
   assert.equal(clicks, 1);
   location.search = "?sn=2";
   api.resetMatcherForNavigation();
@@ -239,4 +260,38 @@ test("only a visible native control can advance after playback ends, once per ep
   api.settings.advanceOnEnd = true;
   api.tryEndedAdvance();
   assert.equal(clicks, 2);
+});
+
+test("undo offers a manual full opening skip relative to the new position and can undo it again", async () => {
+  const { api, document, video, frame, saved } = setup({ learned: true });
+  const profile = saved.introProfiles["title:Show"].profiles[0];
+  profile.anchors = [{ offsetSeconds: 4, fingerprint }];
+  video.getBoundingClientRect = () => ({ width: 800, height: 450, right: 800, bottom: 450 });
+  let button;
+  document.addEventListener = () => {};
+  document.body.appendChild = node => { button = node; };
+  document.createElement = () => Object.assign(new EventTarget(), {
+    classList: { add() {} }, style: {}, append() {}, remove() { button = null; }
+  });
+  const settle = () => {
+    api.handleSeeking({ currentTarget: video });
+    api.handleSeeked({ currentTarget: video });
+  };
+  await api.maybeAutoSkipIntro(frame);
+  settle();
+  assert.equal(video.currentTime, 206);
+  button.dispatchEvent(new Event("click"));
+  settle();
+  assert.equal(video.currentTime, 120);
+  assert.match(button.textContent, /跳過片頭/);
+  await api.maybeAutoSkipIntro(frame);
+  assert.equal(video.currentTime, 120);
+  video.currentTime = 135;
+  settle();
+  button.dispatchEvent(new Event("click"));
+  settle();
+  assert.equal(video.currentTime, 225);
+  button.dispatchEvent(new Event("click"));
+  settle();
+  assert.equal(video.currentTime, 135);
 });

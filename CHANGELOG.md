@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.18 - 2026-12-19
+
+- Compact the skip notice to one row. After undoing an opening skip, offer a manual skip of the learned duration from the current playback position.
+- Finish playback before advancing and wait for the native end-screen button after the daily quiz and results close.
+
 ## 2.2.17 - 2026-12-18
 
 - Move Netflix quick settings to the bottom controls beside subtitles. Open the panel above the gear and adapt to player resizing and control remounts.

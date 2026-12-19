@@ -50,7 +50,7 @@
       skipLabel: "跳過 {duration}",
       second: "秒",
       minute: "分",
-      autoSkipped: "偵測到片頭，已跳過",
+      autoSkipped: "已跳過片頭",
       autoAgreed: "已自動確認分級並開始播放",
       autoSkipMatch: "已辨識到已學習的片頭畫面",
       scanWaiting: "等待已學習片頭出現",
@@ -75,13 +75,14 @@
       savedOutroTitle: "已儲存這部作品的片尾學習資料",
       savedAddedOutroTitle: "已新增這部作品的另一組片尾",
       savedReplacedOutroTitle: "已更新這部作品的片尾資料",
-      autoSkippedOutro: "偵測到片尾，已跳過",
+      autoSkippedOutro: "已跳過片尾",
       undoSkip: "跳回去",
+      manualIntro: "跳過片頭",
       outroCountdownSkip: "即將跳過片尾",
-      outroCountdownNext: "即將到下一集",
+      outroCountdownNext: "即將跳至片末",
       continueOutro: "移動滑鼠取消倒數・繼續看片尾",
-      nextEpisodeButton: "下一集",
-      nextEpisodeButtonTitle: "直接前往下一集",
+      nextEpisodeButton: "跳至片末",
+      nextEpisodeButtonTitle: "跳至片末，保留每日問答",
       startAdjustLabel: "片段入點",
       endAdjustLabel: "片段結束點",
       pointAdjustHelp: "點上方的入點／結束圖片選擇要微調的位置；±2 秒可重複累加，播放器時間軸會同步移動。",
@@ -127,7 +128,7 @@
       skipLabel: "跳过 {duration}",
       second: "秒",
       minute: "分",
-      autoSkipped: "检测到片头，已跳过",
+      autoSkipped: "已跳过片头",
       autoAgreed: "已自动确认分级并开始播放",
       autoSkipMatch: "已辨识到已学习的片头画面",
       scanWaiting: "等待已学习片头出现",
@@ -152,13 +153,14 @@
       savedOutroTitle: "已储存这部作品的片尾学习资料",
       savedAddedOutroTitle: "已新增这部作品的另一组片尾",
       savedReplacedOutroTitle: "已更新这部作品的片尾资料",
-      autoSkippedOutro: "检测到片尾，已跳过",
+      autoSkippedOutro: "已跳过片尾",
       undoSkip: "跳回去",
+      manualIntro: "跳过片头",
       outroCountdownSkip: "即将跳过片尾",
-      outroCountdownNext: "即将到下一集",
+      outroCountdownNext: "即将跳至片末",
       continueOutro: "移动鼠标取消倒数・继续观看片尾",
-      nextEpisodeButton: "下一集",
-      nextEpisodeButtonTitle: "直接前往下一集",
+      nextEpisodeButton: "跳至片末",
+      nextEpisodeButtonTitle: "跳至片末，保留每日問答",
       startAdjustLabel: "片段入点",
       endAdjustLabel: "片段结束点",
       pointAdjustHelp: "点击上方的入点／结束图片选择要微调的位置；±2 秒可重复累加，播放器时间轴会同步移动。",
@@ -204,7 +206,7 @@
       skipLabel: "Skip {duration}",
       second: "sec",
       minute: "min",
-      autoSkipped: "Opening detected and skipped",
+      autoSkipped: "Opening skipped",
       autoAgreed: "Rating confirmed automatically; playback is starting",
       autoSkipMatch: "Matched a learned opening frame",
       scanWaiting: "Waiting for a learned opening",
@@ -229,13 +231,14 @@
       savedOutroTitle: "Ending learning data saved for this title",
       savedAddedOutroTitle: "Another ending was added for this title",
       savedReplacedOutroTitle: "Ending data updated for this title",
-      autoSkippedOutro: "Ending detected and skipped",
+      autoSkippedOutro: "Ending skipped",
       undoSkip: "Undo",
+      manualIntro: "Skip opening",
       outroCountdownSkip: "Skipping ending soon",
-      outroCountdownNext: "Next episode soon",
+      outroCountdownNext: "Skipping to the end",
       continueOutro: "Move mouse to cancel and keep watching",
-      nextEpisodeButton: "Next episode",
-      nextEpisodeButtonTitle: "Go directly to the next episode",
+      nextEpisodeButton: "Skip to end",
+      nextEpisodeButtonTitle: "Skip to the end and keep the daily quiz",
       startAdjustLabel: "Segment start point",
       endAdjustLabel: "Segment end point",
       pointAdjustHelp: "Click the Start or End image above to choose which point to fine-tune. Repeated ±2 sec clicks accumulate and move the player timeline.",
@@ -1199,7 +1202,7 @@
         seekSettleTimer = null;
       }
 
-      pendingSkip = { kind: "intro", work, from, target: to };
+      pendingSkip = { kind: "intro", work, from, target: to, duration: chosen.duration };
       activeVideo.currentTime = to;
       lastAutoSkip = {
         at: Date.now(), workKey: work.key, episodeKey: work.episodeKey,
@@ -1235,24 +1238,24 @@
     button.remove();
   }
 
-  function showSkipNotice({ kind, work, from, target }) {
+  function showSkipNotice({ kind, work, from, target, duration, manual = false }) {
     clearSkipNotice();
     const video = activeVideo;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "bahamut-helper-skip-notice";
-    const copy = document.createElement("span");
-    copy.textContent = t(kind === "intro" ? "autoSkipped" : "autoSkippedOutro");
-    const times = document.createElement("small");
-    times.textContent = formatTime(from) + "  →  " + formatTime(target);
-    copy.appendChild(times);
-    const action = document.createElement("span");
-    action.className = "bahamut-helper-undo";
-    action.textContent = "↶  " + t("undoSkip");
-    button.append(copy, action);
-
+    if (manual) {
+      button.classList.add("is-manual");
+      button.textContent = t("manualIntro") + "  +" + formatDuration(duration);
+    } else {
+      button.title = formatTime(from) + " → " + formatTime(target);
+      const action = document.createElement("span");
+      action.className = "bahamut-helper-undo";
+      action.textContent = "↶ " + t("undoSkip");
+      button.append(t(kind === "intro" ? "autoSkipped" : "autoSkippedOutro"), action);
+    }
     const events = new AbortController();
-    const notice = { button, events };
+    const notice = { button, events, manual };
     skipNotice = notice;
     const layout = () => {
       const mount = getCandidateCardMountPoint();
@@ -1271,15 +1274,23 @@
     button.addEventListener("click", event => {
       event.stopPropagation();
       if (skipNotice !== notice || video !== activeVideo || video.seeking || identifyWork().episodeKey !== work.episodeKey) return;
+      const start = video.currentTime;
+      const destination = manual ? Math.min(start + duration, video.duration - 0.15) : from;
+      if (!Number.isFinite(destination) || (manual && destination <= start)) return;
       clearSkipNotice();
       removeNextEpisodeButton();
       removeOutroCountdown();
       if (kind === "outro") outroActionStatus = "cancelled";
-      // Keep the episode marked as handled so the same frames cannot trigger a second skip.
+      // Never re-arm the classifier that produced the false positive.
+      if (kind === "intro") {
+        pendingSkip = { kind, work, from: start, target: destination, duration, manual: !manual };
+      }
       suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
-      video.currentTime = from;
+      seekSession = null;
+      video.currentTime = destination;
       updateFrameSamplerState();
     });
+    if (manual) return;
     notice.fadeTimer = setTimeout(() => {
       button.classList.add("is-leaving");
       notice.removeTimer = setTimeout(clearSkipNotice, 280);
@@ -1321,32 +1332,39 @@
     positionCardAtVideoBottomRight(nextEpisodeButton);
   }
 
-  function findNativeNextEpisodeControl() {
-    const player = activeVideo.closest(".video-js, #ani_video, .anime-player, .video-player") || activeVideo.parentElement;
-    if (!player) return null;
-    const nextSelector = [
-      '[data-action="next-episode"]', '[data-next-episode]', '.vjs-next-button',
-      '.vjs-next-episode', '.vjs-next-episode-button', '.vjs-next-episode-control'
-    ].join(",");
-    const candidates = player.querySelectorAll([
-      nextSelector, 'button', 'a[href]', '[role="button"]', '[title*="下一集"]', '[aria-label*="下一集"]'
-    ].join(","));
-    for (const node of candidates) {
-      if (node === nextEpisodeButton || node.closest('[aria-hidden="true"], [disabled], [aria-disabled="true"], [inert]')) continue;
-      const labels = [node.title, node.getAttribute("aria-label"), node.textContent];
-      const hasNextLabel = labels.some(label => /^(?:下一集|下集|下一話|next episode)(?:\s*[(（:：].*)?$/i.test(label?.trim()));
-      if (!node.matches(nextSelector) && !hasNextLabel) continue;
-      if (node.getClientRects().length && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return node;
-    }
-    return null;
+  function quizVisible(player) {
+    return Array.from(player.querySelectorAll(".anime-quiz")).some(quiz =>
+      !quiz.closest(".vjs-hidden, [hidden]") && quiz.getClientRects().length > 0
+    );
   }
 
   function tryEndedAdvance() {
-    if (!endedEpisodeKey || !activeVideo?.ended || trainingCaptureBusy || clickedEpisodeKey === endedEpisodeKey) return;
+    if (!settings.advanceOnEnd || !endedEpisodeKey || !activeVideo?.ended || activeVideo.seeking ||
+        trainingCaptureBusy || clickedEpisodeKey === endedEpisodeKey) return;
     const work = identifyWork();
     if (work.episodeKey !== endedEpisodeKey) return;
-    const requested = lastOutroAction?.episodeKey === endedEpisodeKey && lastOutroAction.method === "video-end-fallback";
-    if (settings.advanceOnEnd || requested) advanceToNextEpisode(work, "video-ended");
+    const player = activeVideo.closest(".video-js, #ani_video, .anime-player, .video-player");
+    if (!player || quizVisible(player)) return;
+
+    // The end screen appears after the site's quiz callback. Playback controls can exist much earlier.
+    const control = player.querySelector("#nextEpisode.auto-next");
+    if (!control || control.closest('.vjs-hidden, [hidden], [aria-hidden="true"], [disabled], [aria-disabled="true"], [inert]')) return;
+    if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+    const clickable = Array.from(control.getClientRects()).some(rect => {
+      if (!rect.width || !rect.height) return false;
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return hit && control.contains(hit);
+    });
+    if (!clickable) return;
+
+    clickedEpisodeKey = work.episodeKey;
+    outroActionEpisodeKey = work.episodeKey;
+    outroActionStatus = "next";
+    lastOutroAction = {
+      at: Date.now(), workKey: work.key, episodeKey: work.episodeKey,
+      mode: "next", reason: "video-ended", method: "native-control"
+    };
+    control.click();
   }
 
   function handleEnded() {
@@ -1358,39 +1376,25 @@
     tryEndedAdvance();
   }
 
-  function advanceToNextEpisode(work, reason = "button") {
-    if (!activeVideo || identifyWork().episodeKey !== work.episodeKey) return false;
-    if (clickedEpisodeKey === work.episodeKey) return false;
-    const nativeControl = findNativeNextEpisodeControl();
-    if (!nativeControl && (activeVideo.ended || reason === "video-ended")) return false;
-    const duration = Number(activeVideo.duration);
-    const canFallbackToEnd = Number.isFinite(duration) && duration > 0;
-    if (!nativeControl && !canFallbackToEnd) return false;
-
+  function finishPlayback(work, reason) {
+    if (!activeVideo || activeVideo.ended || activeVideo.seeking || identifyWork().episodeKey !== work.episodeKey) return;
+    const duration = activeVideo.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const player = activeVideo.closest(".video-js, #ani_video, .anime-player, .video-player");
+    if (player && quizVisible(player)) return;
     suppressLearningUntil = performance.now() + AUTO_SKIP_SUPPRESS_LEARNING_MS;
     seekSession = null;
     outroActionEpisodeKey = work.episodeKey;
-    outroActionStatus = "next";
+    outroActionStatus = "skipped";
     lastOutroAction = {
-      at: Date.now(),
-      workKey: work.key,
-      episodeKey: work.episodeKey,
-      mode: "next",
-      reason,
-      method: nativeControl ? "native-control" : "video-end-fallback"
+      at: Date.now(), workKey: work.key, episodeKey: work.episodeKey,
+      mode: "skip", reason, method: "video-end"
     };
     clearSkipNotice();
     removeNextEpisodeButton();
-
-    if (nativeControl) {
-      clickedEpisodeKey = work.episodeKey;
-      nativeControl.click();
-      return true;
-    }
-
-    activeVideo.currentTime = Math.max(0, duration - 0.12);
-    activeVideo.play?.().catch?.(() => {});
-    return true;
+    // Leave the final second to the player so its normal ended and quiz flow runs.
+    if (activeVideo.currentTime < duration - 1) activeVideo.currentTime = duration - 1;
+    if (activeVideo.paused) activeVideo.play().catch(() => {});
   }
 
   function cancelNextEpisodeCountdown(work, reason = "pointer-move") {
@@ -1474,7 +1478,7 @@
       if (remaining <= 0) {
         if (skipNotice) return;
         clearNextEpisodeCountdown();
-        advanceToNextEpisode(work, "post-outro-auto-countdown");
+        finishPlayback(work, "post-outro-auto-countdown");
       } else if (secondsLeft !== remaining) {
         secondsLeft = remaining;
         updateButton();
@@ -1496,7 +1500,7 @@
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      advanceToNextEpisode(work, "post-outro-button");
+      finishPlayback(work, "post-outro-button");
     });
 
     nextEpisodeButton = button;
@@ -1579,7 +1583,7 @@
     seekSession = null;
     removeOutroCountdown();
     if (mode === "next") {
-      advanceToNextEpisode(work, "outro-near-end-countdown");
+      finishPlayback(work, "outro-near-end-countdown");
       return;
     }
     if (target <= activeVideo.currentTime) {
@@ -2112,6 +2116,7 @@
       updateFrameSamplerState();
     } else {
       // The user has already skipped this opening to create the candidate.
+      clearSkipNotice();
       introHandledEpisodeKey = candidate.work.episodeKey;
       matchVotes.clear();
       updateFrameSamplerState();
@@ -2636,6 +2641,7 @@
   function handleTimeUpdate(event) {
     const video = event.currentTarget;
     if (!video.seeking) lastStableTime = video.currentTime;
+    if (skipNotice?.manual && !isIntroWindowAt(video.currentTime)) clearSkipNotice();
     updateFrameSamplerState();
   }
 
@@ -2645,12 +2651,9 @@
     outroMatchVotes.clear();
     endedEpisodeKey = null;
     if (pendingSkip && Math.abs(event.currentTarget.currentTime - pendingSkip.target) <= 0.5) return;
-    clearSkipNotice();
+    if (!skipNotice?.manual || !isIntroWindowAt(event.currentTarget.currentTime)) clearSkipNotice();
     if (outroCountdownCard) cancelOutroCountdown(identifyWork(), "seek");
     if (nextEpisodeButton) removeNextEpisodeButton();
-    if (lastOutroAction?.method === "video-end-fallback" && event.currentTarget.currentTime < event.currentTarget.duration - 0.5) {
-      lastOutroAction = null;
-    }
     beginSeekSession(event.currentTarget);
   }
 
@@ -2817,6 +2820,7 @@
       }
       if (changes.autoSkipIntro) {
         settings.autoSkipIntro = changes.autoSkipIntro.newValue !== false;
+        if (!settings.autoSkipIntro && (skipNotice?.manual || pendingSkip?.manual)) clearSkipNotice();
         matchVotes = new Map();
         updateFrameSamplerState({ sampleNow: settings.autoSkipIntro });
       }

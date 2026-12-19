@@ -100,8 +100,8 @@
         </div>
         <div class="setting-item">
           <label class="setting-copy" for="outroThreshold">
-            <span class="setting-label" id="thresholdTitle">直接換集門檻（秒）</span>
-            <span class="setting-note" id="thresholdDesc">剩餘時間在此範圍內，倒數 3 秒後直接換集。</span>
+            <span class="setting-label" id="thresholdTitle">跳至片末門檻（秒）</span>
+            <span class="setting-note" id="thresholdDesc">剩餘時間不超過門檻時，倒數 3 秒跳至片末。</span>
           </label>
           <input class="seconds" id="outroThreshold" type="number" min="0" max="600" step="1" value="30">
         </div>
@@ -115,7 +115,7 @@
         <div class="setting-item">
           <label class="setting-copy" for="advanceOnEnd">
             <span class="setting-label" id="advanceTitle">播完自動換集</span>
-            <span class="setting-note" id="advanceDesc">影片結束時，立即點擊播放器的下一集。</span>
+            <span class="setting-note" id="advanceDesc">等每日問答關閉、片末「下一集」出現後自動點擊。</span>
           </label>
           <label class="toggle bahamut-toggle"><input id="advanceOnEnd" aria-labelledby="advanceTitle" type="checkbox"><span class="slider"></span></label>
         </div>
@@ -163,7 +163,7 @@
       <div id="bahamutActionStatus" class="action-status" role="status" aria-live="polite"></div>
 
       <section class="bahamut-notice">
-        <p id="noticePrimary">秒數可設為 0 到 600。移動滑鼠可取消提前換集。</p>
+        <p id="noticePrimary">秒數可設為 0 到 600。移動滑鼠可取消跳至片末。</p>
       </section>
 
       <footer class="language-footer">
