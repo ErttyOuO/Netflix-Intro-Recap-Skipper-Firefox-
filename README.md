@@ -3,202 +3,100 @@
 
 # Netflix + 動畫瘋自動播放助手
 
-**Firefox WebExtension｜v2.2.18｜Manifest V2**
-
-同一套擴充功能，同時支援 **Netflix** 與 **巴哈姆特動畫瘋**。  
-Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片尾學習、視覺辨識、自動跳過，以及學習資料備份管理。
+**想跳過片頭，也想留下片尾彩蛋？兩個平台可以分開設定。**
 
 [![Firefox Add-ons](https://img.shields.io/amo/v/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE?label=Firefox%20Add-ons)](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/)
 [![Version](https://img.shields.io/badge/version-2.2.18-blue)](CHANGELOG.md)
 [![Manifest](https://img.shields.io/badge/Firefox-Manifest%20V2-orange)](manifest.json)
-[![License](https://img.shields.io/badge/license-MIT-green)](BAHAMUT-LICENSE.txt)
+[![動畫瘋模組授權](https://img.shields.io/badge/Bahamut-MIT-green)](BAHAMUT-LICENSE.txt)
 
-[Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/) · [GitHub 原始碼](https://github.com/ErttyOuO/Netflix-Intro-Recap-Skipper-Firefox-)
+[Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/) · [Netflix](#netflix) · [動畫瘋](#動畫瘋) · [備份與還原](#備份與還原) · [更新紀錄](CHANGELOG.md)
 </div>
 
----
+## Netflix
 
-## 支援平台
+播放時，點字幕旁的 **齒輪** 就能調整跳過規則。設定會和 Firefox 工具列同步，下一次播放也會沿用。
 
-| 平台 | 支援網址 |
-|---|---|
-| Netflix | https://www.netflix.com/ |
-| 巴哈姆特動畫瘋 | https://ani.gamer.com.tw/ |
+![Netflix 播放器底部的齒輪與展開的快速設定](docs/showcase/gear.png)
 
-## 功能特色
+<sub>Firefox 中的擴充功能實際介面。播放器、播放狀態與下方動畫瘋通知使用本機模擬情境。背景取自 [NASA／William Anders〈地出〉](https://commons.wikimedia.org/wiki/File:Space_topic_image.jpg)。</sub>
 
-### Netflix
+<details>
+<summary><strong>從 Firefox 工具列設定 Netflix</strong></summary>
 
-- **自動跳過片頭**：偵測並操作 Netflix 原生跳過片頭按鈕。
-- **自動跳過前情提要**：自動處理可辨識的前情提要跳過按鈕。
-- **自動播放下一集**：依照設定處理 Netflix 下一集控制項。
-- **自動繼續播放**：可選擇處理「仍在觀看嗎？」提示，預設關閉。
-- **跳過通知**：可開啟或關閉操作提示。
-- **播放器快速設定**：在 Netflix 播放頁內直接調整設定，並與工具列 Popup 同步。
+<img src="docs/showcase/netflix.png" width="380" alt="Netflix 工具列面板與本頁自動處理次數">
 
-### 巴哈姆特動畫瘋
+片頭、前情提要和下一集各有獨立開關。當 Netflix 顯示對應按鈕時，助手會依設定操作。想保留前情提要，就只關掉「自動跳過前情提要」。
 
-- **分級提示自動同意**：依設定自動處理分級確認。
-- **片頭學習與自動跳過**：記錄人工快轉的片頭片段，供後續辨識及跳過。
-- **片尾學習與自動跳過**：記錄人工快轉的片尾片段，保留片尾後預告或彩蛋的觀看空間。
-- **多影格視覺辨識**：透過影片畫面特徵比對已學習片段，不只依賴單一畫面。
-- **多組 Profile 管理**：同一作品可保存多組片頭及片尾，並查看入點、結束點、預覽圖與辨識資訊。
-- **精確時間調整**：可累積調整片段結束位置，讓跳過範圍更符合實際需求。
-- **學習資料備份**：支援匯出、匯入、預覽、合併及完整還原。
+「自動繼續播放」預設關閉。開啟後，助手會處理「仍在觀看嗎？」提示。也可以單獨關閉跳過通知。
 
----
+</details>
 
-## 安裝方式
+## 動畫瘋
 
-### 從 Firefox Add-ons 安裝
+第一次看一部作品時，手動快轉一次，讓助手記下片頭或片尾。下一集遇到相同畫面時，就能依照你保存的範圍跳過。
 
-建議一般使用者直接從 Firefox 官方附加元件網站安裝：
+<table>
+<tr><td width="46%"><img src="docs/showcase/bahamut.png" alt="動畫瘋頁籤中的學習、自動跳過與換集設定"></td>
+<td valign="top">
+<h3>先記下要跳過的片段</h3>
+<p>從 Firefox 工具列打開「動畫瘋」，開啟「片頭快轉學習」或「片尾快轉學習」。</p>
+<p>從片段開頭快轉到想繼續看的地方，確認播放器上的學習提示並儲存。換了主題曲，也可以為同一部作品再存一組。</p>
+<h3>下一集自動辨識</h3>
+<p>開啟對應的自動跳過選項。助手會在<b>前 10 分鐘</b>比對片頭，在<b>最後 6 分鐘</b>比對片尾。</p>
+<h3>要看片尾彩蛋時</h3>
+<p>倒數時在影片上移動滑鼠，就能取消這次跳過。也可以只開啟片頭功能。</p>
+</td></tr>
+</table>
 
-**[安裝 Netflix + 動畫瘋自動播放助手](https://addons.mozilla.org/zh-TW/firefox/addon/netflix%E8%88%87%E5%8B%95%E7%95%AB%E7%98%8B%E8%87%AA%E5%8B%95%E6%92%AD%E6%94%BE/)**
+### 跳早了怎麼辦？
 
-### 從 GitHub 原始碼載入測試
+| 在通知消失前撤銷 | 等片頭真的開始再跳 |
+| :---: | :---: |
+| ![已跳過片頭，按跳回去撤銷](docs/showcase/undo.png) | ![手動跳過已學習的 1 分 30 秒](docs/showcase/skip.png) |
+| 在 **3 秒內** 按「跳回去」，回到剛才的位置。 | 撤銷後，本集前 10 分鐘可手動跳過。圖中會從按下時往後跳 **90 秒**。 |
 
-1. Clone 或下載本 Repository。
-2. 在 Firefox 網址列開啟 `about:debugging#/runtime/this-firefox`。
-3. 點選 **載入暫用附加元件**。
-4. 選擇專案根目錄中的 `manifest.json`。
-5. 開啟 Netflix 或動畫瘋分頁，重新整理頁面後測試。
+<details>
+<summary><strong>片尾後還有預告，什麼時候會換集？</strong></summary>
 
-> 此 Repository 是 Firefox 版本，使用 Firefox Manifest V2。不要將這份原始碼直接當成 Vivaldi／Chromium Manifest V3 套件載入。
+助手會計算學習的片尾終點到影片結束還有幾秒，無法辨認內容是預告或彩蛋。
 
----
+- **剩下 30 秒以內**，倒數 3 秒後跳到最後一秒，讓影片自然播完。
+- **剩下超過 30 秒**，倒數 3 秒跳過片尾，先播放 10 秒，再倒數 3 秒跳至片末。暫停與緩衝不計入播放時間。
 
-## 動畫瘋使用指南
+以上是預設值。門檻和先播放時間都能調整為 0 至 600 秒。「播完自動換集」預設開啟。遇到每日問答時，助手會等題目和結果關閉，直到片末的「下一集」按鈕可以點擊才換集。
 
-### 1. 學習片頭或片尾
+</details>
 
-1. 開啟動畫瘋影片。
-2. 點擊 Firefox 工具列上的擴充功能圖示，切換到 **動畫瘋** 頁籤。
-3. 開啟 **片頭快轉學習** 或 **片尾快轉學習**。
-4. 播放影片並人工快轉到想記錄的片段。
-5. 依照播放器出現的學習提示，確認並儲存片段。
+<details>
+<summary><strong>快轉後沒有學到片頭？</strong></summary>
 
-學習資料會依作品保存。同一作品可建立多組片頭或片尾 Profile。
+單次向前快轉超過 3 分鐘會視為尋找進度。儲存時需要足夠的可讀影格，若影片來源限制讀取，助手無法建立有效的比對資料。舊版單影格紀錄仍可查看或備份，但可能無法參與自動辨識。
 
-### 2. 自動辨識與跳過
+</details>
 
-- 開啟 **自動跳過已學習片頭**，辨識到已保存的片頭後即可自動跳過。
-- 開啟 **自動跳過已學習片尾**，辨識到已保存的片尾後即可依學習位置處理。
-- 片頭辨識範圍為影片前 10 分鐘；片尾辨識範圍為影片最後 6 分鐘。
-- 單次人工向前快轉超過 3 分鐘時，不會將該次操作當成片頭學習候選，避免一般找進度時誤觸發詢問。
+## 備份與還原
 
-### 3. 多影格學習
+換電腦或重裝前，從「動畫瘋」匯出 JSON。進入備份管理頁可查看各作品的片段與預覽圖，也能選取多份備份先預覽。
 
-新版 Profile 使用多個視覺錨點協助辨識：
+| 想做的事 | 選擇 |
+| --- | --- |
+| 加回其他裝置學過的片段 | **合併到現有資料**，只補上缺少的片段。 |
+| 回到備份當時的狀態 | **完整還原**，確認後會取代現有的全部片頭與片尾資料。 |
 
-- 儲存時會以使用者選定的片段入點為基準建立多個影格錨點。
-- 新 Profile 必須取得足夠的有效錨點才會完成儲存。
-- 辨識時會比較已學習的錨點，並依相似度選擇符合的 Profile。
-- 舊版單影格 Profile 會保留供查看及備份，但可能標示為舊資料，且不一定能參與新版自動跳過。
+<details>
+<summary><strong>相容性、隱私與原始碼測試</strong></summary>
 
-### 4. 片尾後的下一集流程
+支援 Firefox 140 以上，使用 Manifest V2。設定與學習資料保存在 Firefox 的 `storage.local`。動畫瘋影格只在本機分頁處理，不會上傳。Netflix 和動畫瘋分別使用獨立腳本。
 
-在動畫瘋設定中可調整兩個秒數，範圍都是 0 到 600 秒。擴充功能依學習的片尾終點計算剩餘時間，無法從畫面區分預告與彩蛋。
+測試原始碼時，開啟 `about:debugging#/runtime/this-firefox`，選擇「載入暫時附加元件」，指定根目錄的 `manifest.json`，再重新整理播放頁。不同擴充功能 ID 的本機資料各自獨立。
 
-- **跳至片末門檻**預設 30 秒。剩餘內容不超過門檻時，倒數 3 秒跳到最後一秒，讓播放器自然結束。
-- **片尾後先播放**預設 10 秒。超過門檻時，先倒數 3 秒跳過片尾。播放指定秒數後再倒數 3 秒跳至片末。暫停與緩衝期間不消耗觀看時間。可點擊「跳至片末」，或在影片內移動滑鼠取消倒數。
-- **播完自動換集**預設開啟。若出現每日問答，等你關閉題目或結果，再點擊片末畫面可用的「下一集」。是否出題由動畫瘋決定。
+</details>
 
-### 5. 誤判時跳回去
+[隱私說明](PRIVACY.md) · [專案結構](PROJECT_STRUCTURE.md) · [第三方授權](THIRD_PARTY_NOTICES.md) · [回報問題](https://github.com/ErttyOuO/Netflix-Intro-Recap-Skipper-Firefox-/issues)
 
-自動跳過後，右下角會顯示單列通知 3 秒。點「跳回去」即可撤銷。片頭撤銷後，本集前 10 分鐘可按「跳過片頭」，從按下當下的位置加上已學習的完整片頭長度。手動跳過後也可撤銷。
-
----
-
-## 學習資料備份與還原
-
-在擴充功能 Popup 的動畫瘋頁籤中，可以匯出或開啟備份管理頁。
-
-| 功能 | 說明 |
-|---|---|
-| 匯出片頭／片尾學習資料 | 將目前學習資料下載為 JSON |
-| 匯入／還原 | 選取一個或多個 JSON 備份，先預覽再決定如何寫入 |
-| 合併到現有資料 | 保留目前資料，並加入備份中缺少的片段 |
-| 完整還原 | 以備份內容取代目前所有動畫瘋片頭／片尾學習資料 |
-| 管理全部作品與預覽圖 | 檢視備份管理頁中的作品及學習資料 |
-
-**匯入檔案不會立即覆寫資料。** 系統會先驗證並顯示預覽，使用者確認後才執行合併或完整還原。
-
-建議在更換瀏覽器、重新安裝或切換不同版本前，先匯出一份 JSON 備份。不同擴充功能 ID 的本機儲存空間彼此獨立，資料不保證會自動轉移。
-
----
-
-## 設定與隱私
-
-- 設定與動畫瘋學習資料儲存在 Firefox 的 `storage.local`。
-- 影片影格在目前分頁本機讀取及處理，不會上傳至外部服務。
-- 不包含 Analytics、Telemetry 或廣告追蹤。
-- 不呼叫外部 API，也不載入遠端 JavaScript。
-- 若網站或瀏覽器的 CORS 限制阻止讀取影片影格，擴充功能不會嘗試繞過限制。
-
-本擴充功能的 Firefox 資料收集聲明為 `required: ["none"]`。
-
-詳細資料請參閱 [PRIVACY.md](PRIVACY.md)。
-
----
-
-## 相容性與權限
-
-| 項目 | 說明 |
-|---|---|
-| 擴充功能版本 | 2.2.18 |
-| 瀏覽器 | Firefox |
-| Manifest | V2 |
-| 最低 Firefox 版本 | 140.0 |
-| API 權限 | `storage` |
-| 網站存取範圍 | Netflix、巴哈姆特動畫瘋 |
-
-擴充功能只在 Manifest 指定的 Netflix 與動畫瘋網站執行對應 Content Script。兩個網站使用獨立模組，動畫瘋的影格辨識不會在 Netflix 頁面執行。
-
----
-
-## 專案結構
-
-```text
-.
-├─ manifest.json
-├─ popup.html / popup.css / popup.js
-├─ backup.html / backup.css / backup.js / backup-core.js
-├─ _locales/
-│  ├─ zh-TW/messages.json
-│  └─ en/messages.json
-├─ images/
-├─ sites/
-│  ├─ netflix/
-│  │  ├─ content.js
-│  │  ├─ toastify.js
-│  │  └─ toastify.css
-│  └─ bahamut/
-│     ├─ content.js
-│     └─ content.css
-├─ README.md
-├─ CHANGELOG.md
-├─ PRIVACY.md
-├─ PROJECT_STRUCTURE.md
-├─ THIRD_PARTY_NOTICES.md
-└─ BAHAMUT-LICENSE.txt
-```
-
----
-
-## 版本紀錄與開發文件
-
-- [CHANGELOG.md](CHANGELOG.md)：各版本功能與修正紀錄。
-- [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)：程式結構、模組責任與後續修改限制。
-- [PRIVACY.md](PRIVACY.md)：資料保存、影格處理及隱私說明。
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：第三方程式與授權資訊。
-- [BAHAMUT-LICENSE.txt](BAHAMUT-LICENSE.txt)：動畫瘋模組授權文字。
-
-目前版本為 **v2.2.18**。縮小跳過通知，新增誤判後手動跳過片頭，並保留每日問答流程。詳見 [CHANGELOG.md](CHANGELOG.md)。
-
----
-
-## 致謝與授權
+<details>
+<summary><strong>致謝與授權</strong></summary>
 
 ### Netflix 模組
 - 原始作者：[JohnnyTseng](https://github.com/JohnnyTseng)
@@ -214,6 +112,8 @@ Netflix 提供自動跳過與播放器快速設定；動畫瘋提供片頭／片
 
 ---
 
-## Disclaimer
+### 免責聲明
 
 Netflix、巴哈姆特與動畫瘋相關名稱、商標及服務均屬其各自權利人。本專案為非官方瀏覽器擴充功能，與 Netflix 或巴哈姆特官方沒有隸屬、合作或背書關係。
+
+</details>
